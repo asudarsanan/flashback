@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="tileBg" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131a2e" />
+      <stop offset="55%" stop-color="#0b0f1c" />
+      <stop offset="100%" stop-color="#080a12" />
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="0.24" cy="0.20" r="0.62">
+      <stop offset="0%" stop-color="#0a84ff" stop-opacity="0.44" />
+      <stop offset="100%" stop-color="#0a84ff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="0.80" cy="0.84" r="0.54">
+      <stop offset="0%" stop-color="#5ac8fa" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#5ac8fa" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="topSheen" cx="0.5" cy="0.02" r="0.66">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rimStroke" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58" />
+      <stop offset="30%" stop-color="#9ed8ff" stop-opacity="0.26" />
+      <stop offset="68%" stop-color="#ffffff" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#8cd6ff" stop-opacity="0.30" />
+    </linearGradient>
+    <linearGradient id="glyphGrad" x1="140" y1="120" x2="380" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="55%" stop-color="#edf6ff" />
+      <stop offset="100%" stop-color="#7fd0ff" />
+    </linearGradient>
+    <radialGradient id="lensGlow" cx="0.46" cy="0.46" r="0.28">
+      <stop offset="0%" stop-color="#5ac8fa" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0a84ff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Liquid Glass Squircle Base -->
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#tileBg)" />
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#glowBlue)" />
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#glowCyan)" />
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#topSheen)" />
+  <rect x="28" y="28" width="456" height="456" rx="108" fill="url(#lensGlow)" />
+  <rect x="30" y="30" width="452" height="452" rx="106" stroke="url(#rimStroke)" stroke-width="4" />
+
+  <!-- Minimal Rewind-Search Lens Glyph (uniform SF Symbols stroke weight) -->
+  <!-- Arc from 206° clockwise through top (270°), right (0°), handle (45°), bottom (90°) to 148° -->
+  <path
+    d="M 140.6 190.5 A 108.5 108.5 0 1 1 146.1 295.6"
+    stroke="url(#glyphGrad)"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+  <!-- Symmetric counter-clockwise rewind chevron tangent at 206° -->
+  <path
+    d="M 184.4 171.0 L 140.6 190.5 L 129.0 144.0"
+    stroke="url(#glyphGrad)"
+    stroke-width="32"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Magnifying glass handle extending from 45° -->
+  <path
+    d="M 314.8 314.8 L 377.0 377.0"
+    stroke="url(#glyphGrad)"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+</svg>
