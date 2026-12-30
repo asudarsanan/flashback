@@ -28,16 +28,11 @@ function tokenize(input) {
             i++;
             continue;
         }
-        if (ch === ',') {
-            // Allow thousands separators inside numbers like 1,000
-            i++;
-            continue;
-        }
         if (/[0-9.]/.test(ch)) {
             let numStr = '';
             let seenDot = false;
-            while (i < input.length && (/[0-9]/.test(input[i]) || input[i] === '.' || input[i] === '_')) {
-                if (input[i] === '_') {
+            while (i < input.length && (/[0-9]/.test(input[i]) || input[i] === '.' || input[i] === '_' || input[i] === ',')) {
+                if (input[i] === '_' || input[i] === ',') {
                     i++;
                     continue;
                 }
@@ -72,7 +67,7 @@ function tokenize(input) {
 }
 
 /**
- * Evaluates a mathematical expression safely without eval() or new Function().
+ * Evaluates a mathematical expression safely using a recursive-descent parser.
  * Grammar:
  *   expr   := term (('+' | '-') term)*
  *   term   := unary (('*' | '/' | '%') unary)*

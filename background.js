@@ -13,9 +13,10 @@ const api = getApi();
 // Uses a closed Shadow DOM for the real Liquid Glass backdrop blur and loads the
 // palette UI inside an isolated extension-origin iframe so host pages can never
 // read history, tabs, bookmarks, or keystrokes.
-function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isLightScheme) {
+function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop) {
     const HOST_ID = 'flashback-overlay-host';
     const existing = document.getElementById(HOST_ID);
+    const isLightScheme = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
 
     if (existing) {
         if (typeof existing.__flashbackCleanup === 'function') {
@@ -192,11 +193,10 @@ async function handleActionClick(tab) {
         const iframeUrl = api.runtime.getURL('popup.html');
         const nonce = generateNonce();
         const useGlassBackdrop = settings.theme === 'glass';
-        const isLightScheme = false; // Host iframe auto-adapts with prefers-color-scheme
         await callApi(api.scripting.executeScript.bind(api.scripting), {
             target: { tabId: tab.id },
             func: injectOrToggleOverlay,
-            args: [iframeUrl, nonce, useGlassBackdrop, isLightScheme],
+            args: [iframeUrl, nonce, useGlassBackdrop],
         });
     } catch {
         await openFallbackPopup();

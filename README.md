@@ -1,60 +1,67 @@
 # Flashback
 
-**Flashback** is a premium, Spotlight-like search extension for your browser history. It replaces the clunky default history page with a lightning-fast, liquid-glass command palette.
+**Flashback** is a fast, local-first Spotlight command palette extension for Chrome, Edge, Brave, Arc, and Firefox. It replaces clunky history/tab switching with a floating Liquid Glass overlay — zero cloud, zero telemetry, and no broad `<all_urls>` install warning.
 
 ![Flashback Icon](icons/readme_logo.png)
 
-## Features
+## What's New in v2.0.0
 
-### 🎨 Liquid Glass UI
-- **Premium Aesthetic**: Designed to match macOS Big Sur/Monterey with deep blurs, saturation, and multi-layered shadows.
-- **Adaptive Theme**: "Liquid" material feel that blurs the content behind it.
-- **Spotlight Design**: Pixel-perfect replication of the Apple Spotlight search bar.
+- **Real Floating Glass Overlay:** Uses on-demand `activeTab` + `scripting` to render a real page-blur backdrop inside a closed Shadow DOM, with the palette isolated in an extension-origin iframe so websites can never inspect your history, tabs, or keystrokes. Restricted pages (`chrome://`, `about:`, Web Store) automatically fall back to the popup.
+- **Unified, Typo-Tolerant Search:** Searches open tabs, bookmarks, full browsing history (beyond 30 days / 2k items), and recently closed tabs in one blended ranking with Damerau-Levenshtein typo tolerance (`githbu` → `GitHub`) and on-device frecency learning.
+- **Safe Calculator & Converters (`=`):** Zero-`eval` recursive-descent math parser, plus unit conversions (`= 24px to rem`, `= 100f to c`), duration sums (`= 2h 30m in min`), Unix timestamps (`= now`), and hex/rgb color swatches (`= #0a84ff`).
+- **Quick Actions Menu (`Tab`):** Copy URL, copy Markdown link, open in incognito, pin/unpin, mute/unmute, close tab, bookmark, or remove from history.
+- **Tab Hygiene & Workspaces:** `/dupes`, `/audible`, `/groups`, `/save <name>`, `/restore <name>`, `/workspaces`.
+- **Custom Bangs / Quick Links:** `g`, `gh`, `yt`, `mdn`, `so`, `w` — fully customizable in Settings.
+- **Opt-In Local Page Recall:** Optional IndexedDB full-text search across visited pages (requests optional host permission only if enabled).
+- **Onboarding, Settings & Cross-Browser Packaging:** First-run guide, full `options.html` (synced settings, custom theme JSON import/export, excluded domains, backup JSON), Vim navigation mode (`Ctrl+J/K/N/P`), and automated Chrome + Firefox packaging.
 
-### ⚡ Smart Search
-- **Fuzzy Matching**: Type any subsequence of the letters and it'll find it (e.g., "gthb" -> "GitHub"). Applies consistently across history, tabs, bookmarks, and closed tabs.
-- **Smart Filters**:
-  - `prefix: query` (e.g., `google: styling`) to filter results by domain.
-- **Switch-to-Tab**: If you select a result that is already open in another tab, Flashback jumps to it instantly instead of creating a duplicate.
+## Quick Commands
 
-### 🚀 Quick Commands
-Flashback isn't just for history. Use special prefixes for utility actions:
-- **Calculator**: Type `=` followed by math (e.g., `= 128 * 4`) to see the result instantly.
-- **Tab Search**: Type `/tabs <query>` to search *only* your currently open tabs.
-- **Closed Tabs**: Type `/closed` to see and restore recently closed tabs.
-- **Bookmarks**: Type `/bookmarks <query>` to search your bookmarks.
-- **Themes**: Type `/theme` to switch between `glass`, `retro`, `catppuccin`, `dracula`, `alienblood`, `nord`, `gruvbox`, `tokyonight`, `solarized`, and `rosepine`.
-- **Shortcut**: Type `/shortcut` to open your browser's extension shortcuts page and rebind the key that opens Flashback.
-- **Clear History**: Type `/clear` to wipe your browsing history.
-- **Help**: Type `/` or `/help` to see this list of commands.
+| Input | Action |
+|---|---|
+| `<query>` | Unified search across tabs, bookmarks, history, and closed tabs |
+| `domain: <query>` | Filter results by domain (e.g. `github: router`) |
+| `gh <query>` | Custom bang search (`g`, `gh`, `yt`, `mdn`, `so`, `w`, or add your own) |
+| `= <expr>` | Calculator, unit/duration converter, Unix timestamp, or color swatch |
+| `/tabs`, `/bookmarks`, `/closed`, `/history` | Narrow search to one source |
+| `/dupes` | Find and close duplicate tabs across windows |
+| `/audible` | Jump to or mute audible tabs |
+| `/groups` | Search and collapse/expand tab groups |
+| `/save <name>` / `/restore <name>` / `/workspaces` | Manage local tab workspaces |
+| `/recall <query>` | Search opt-in local full-text page recall |
+| `/theme [name]` | Live-preview and switch among 10 built-in themes or custom JSON |
+| `/settings` / `/shortcut` | Open Settings or browser shortcuts page |
+| `/clear` | Clear browser history (two-step inline confirmation) |
 
-## Installation
+## Keyboard Shortcuts
+
+- **Open / Toggle:** `Ctrl+Shift+K` (`Cmd+Shift+K` on Mac; `Alt+K` on Firefox)
+- **Navigate:** `↑` / `↓` (plus `Ctrl+J/K/N/P` in Vim mode)
+- **Open / Switch:** `Enter` (`Ctrl/Cmd+Enter` new tab · `Shift+Enter` copy URL)
+- **Autocomplete / Quick Actions:** `Tab`
+- **Back / Close:** `Esc`
+
+## Development & Verification
+
+Requires Node.js >= 20 and Python 3 (for zip packaging).
+
+```bash
+npm run check   # Static checks (MV3 CSP, no eval/Function, no <all_urls>, version sync)
+npm test        # Run unit tests (node:test)
+npm run build   # Produce dist/flashback-chrome-v2.0.0.zip & dist/flashback-firefox-v2.0.0.xpi
+npm run verify  # Run check + test + build
+```
+
+## Loading Unpacked
 
 1. Clone this repository.
-2. Open Chrome/Edge/Brave and navigate to `chrome://extensions`.
-3. Enable **Developer Mode** (top right).
-4. Click **Load unpacked**.
-5. Select the `flashback` directory.
+2. **Chrome/Edge/Brave:** Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select this directory (or `dist/chrome`).
+3. **Firefox:** Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `dist/firefox/manifest.json`.
 
-## Creating Themes
+## Privacy
 
-Flashback uses a modular theming system based on CSS Variables. You can easily add your own theme:
+Flashback is 100% local-first with zero external servers or telemetry. See [docs/privacy-policy.html](docs/privacy-policy.html).
 
-1.  Open `css/variables.css`.
-2.  Define a new CSS class for your theme (e.g., `body.theme-ocean`).
-3.  Override the variables you want to change.
-    ```css
-    body.theme-ocean {
-        --bg-overlay: rgba(0, 105, 148, 0.8);
-        --input-color: #ffffff;
-        /* ... override other variables */
-    }
-    ```
-4.  Open `js/theme.js` and add your theme key to the switch logic (or just use the class name if you refactor `setTheme`).
-5.  Open `js/commands.js` and add a new `/theme ocean` command alias if desired.
+## License
 
-## Usage
-
-- **Open**: Press `Ctrl+Shift+K` (or `Command+Shift+K` on Mac) to toggle Flashback. Rebind this any time via `/shortcut`, or manually at `chrome://extensions/shortcuts`.
-- **Navigate**: Use `Up/Down` arrows to select results.
-- **Open**: Press `Enter` to open the selected result (or switch to its tab).
+MIT — see [LICENSE](LICENSE).
