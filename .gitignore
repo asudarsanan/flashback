@@ -1,0 +1,17 @@
+# Build artifacts
+dist/
+*.zip
+*.xpi
+
+# Dependencies
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Logs
+*.log
