@@ -1,224 +1,718 @@
-import { debounce } from './js/utils.js';
-import { initTheme, setTheme, THEMES, THEME_LABELS } from './js/theme.js';
-import { searchHistory, searchTabs, searchRecentlyClosed, searchBookmarks } from './js/search.js';
-import { renderResults, updateSelectionDOM } from './js/ui.js';
-import { handleCalculator, getHelpCommands } from './js/commands.js';
+import { getApi, callApi, getShortcutsPageUrl } from './js/browser.js';
+import { debounce, parseDomainFilter, normalizeUrl, isSafeNavigableUrl } from './js/utils.js';
+import { loadSettings } from './js/storage.js';
+import { applyTheme, setTheme, getAvailableThemes, THEME_LABELS } from './js/theme.js';
+import { recordSelection } from './js/frecency.js';
+import { matchBang, listBangResults } from './js/bangs.js';
+import {
+    searchUnified,
+    searchHistory,
+    searchTabs,
+    searchRecentlyClosed,
+    searchBookmarks,
+    findDuplicateTabs,
+    searchAudibleTabs,
+    searchTabGroups,
+    invalidateHistoryCache,
+} from './js/search.js';
+import { listWorkspaces, saveWorkspace, restoreWorkspace, deleteWorkspace, findWorkspace } from './js/workspaces.js';
+import { searchRecallPages } from './js/recall.js';
+import { handleCalculator, getHelpCommands, autocompleteCommand } from './js/commands.js';
+import { getActionsForItem } from './js/actions.js';
+import { renderResults, updateSelectionDOM, showToast } from './js/ui.js';
+
+const api = getApi();
+const params = new URLSearchParams(window.location.search);
+const VIEW_MODE = params.get('mode') || 'popup'; // 'overlay' | 'popup' | 'standalone'
+const OVERLAY_NONCE = params.get('nonce') || '';
 
 const searchInput = document.getElementById('flashback-input');
 const resultsList = document.getElementById('flashback-results');
+const modePill = document.getElementById('flashback-mode-pill');
+const countEl = document.getElementById('flashback-result-count');
+const toastEl = document.getElementById('flashback-toast');
+const containerEl = document.getElementById('flashback-container');
 
-let selectedIndex = -1;
+let settings = null;
 let currentResults = [];
+let selectedIndex = -1;
+let requestId = 0;
+let lastQuery = '';
 let clearConfirmArmed = false;
 
-// Focus input and Init on load
-window.addEventListener('load', () => {
-    initTheme();
-    searchInput.focus();
-    performSearch('');
-});
+// Quick actions sub-menu state
+let actionsMode = false;
+let actionTargetItem = null;
+let savedQueryBeforeActions = '';
 
-// Event Listeners
-searchInput.addEventListener('input', debounce((e) => {
-    performSearch(e.target.value);
-}, 200));
+// Live theme preview state
+let previewingTheme = false;
+let committedTheme = 'glass';
 
-searchInput.addEventListener('keydown', handleKeyNavigation);
-
-async function performSearch(query) {
-    const rawQuery = query.trim();
-
-    // Typing anything other than /clear disarms the pending confirmation,
-    // so it can't fire later from a stale state.
-    if (rawQuery !== '/clear') {
-        clearConfirmArmed = false;
+function notifyOverlay(type, payload = {}) {
+    if (VIEW_MODE === 'overlay' && window.parent && window.parent !== window) {
+        window.parent.postMessage({ source: 'flashback', nonce: OVERLAY_NONCE, type, ...payload }, '*');
     }
-
-    // 0. Help Command
-    if (rawQuery === '/' || rawQuery === '/help') {
-        showResults(getHelpCommands());
-        return;
-    }
-
-    // 1. Calculator Mode
-    if (rawQuery.startsWith('=')) {
-        showResults([handleCalculator(rawQuery.substring(1))]);
-        return;
-    }
-
-    // 2. Clear History Command
-    // window.confirm() is unreliable inside an extension popup (it can lose
-    // focus/close before the dialog resolves), so confirmation is handled as
-    // an explicit second step within the palette itself instead.
-    if (rawQuery === '/clear') {
-        if (!clearConfirmArmed) {
-            clearConfirmArmed = true;
-            renderCommandResult(
-                'Clear All Browsing History?',
-                'This cannot be undone. Press Enter again to confirm.',
-                () => performSearch('/clear')
-            );
-        } else {
-            renderCommandResult('Clearing history…', 'Please wait', () => { });
-            chrome.history.deleteAll(() => {
-                clearConfirmArmed = false;
-                performSearch('');
-            });
-        }
-        return;
-    }
-
-    // 3. Tab Search Command
-    if (rawQuery.startsWith('/tabs')) {
-        const tabQuery = rawQuery.replace('/tabs', '').trim();
-        showResults(await searchTabs(tabQuery));
-        return;
-    }
-
-    // 4. Recently Closed Tabs Command
-    if (rawQuery.startsWith('/closed')) {
-        const closedQuery = rawQuery.replace('/closed', '').trim();
-        showResults(await searchRecentlyClosed(closedQuery));
-        return;
-    }
-
-    // 5. Bookmarks Command
-    if (rawQuery.startsWith('/bookmarks')) {
-        const bookmarksQuery = rawQuery.replace('/bookmarks', '').trim();
-        showResults(await searchBookmarks(bookmarksQuery));
-        return;
-    }
-
-    // 6. Theme Switcher Command
-    if (rawQuery.startsWith('/theme')) {
-        const themeName = rawQuery.replace('/theme', '').trim().toLowerCase();
-
-        // If specific theme provided
-        if (themeName && (THEMES.includes(themeName) || themeName === 'glass' || themeName === 'default')) {
-            const name = themeName === 'default' ? 'glass' : themeName;
-            const label = THEME_LABELS[name] || name;
-            const title = `Switch to ${label} Theme`;
-            const subtitle = `Apply the ${label} style`;
-            const action = () => setTheme(name);
-            renderCommandResult(title, subtitle, action);
-            return;
-        }
-
-        // List all themes
-        const themesList = ['glass', ...THEMES];
-        const results = themesList.map(t => ({
-            title: `Theme: ${THEME_LABELS[t] || t}`,
-            url: `Apply ${THEME_LABELS[t] || t} theme`,
-            action: () => setTheme(t)
-        }));
-
-        showResults(results);
-        return;
-    }
-
-    // 6.5 Keyboard Shortcut Command
-    if (rawQuery.startsWith('/shortcut')) {
-        renderCommandResult(
-            'Change Flashback Shortcut',
-            'Opens your browser\'s extension shortcuts page',
-            () => {
-                chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
-                window.close();
-            }
-        );
-        return;
-    }
-
-    // 7. Standard Search
-    // Check smart filter
-    let filterDomain = null;
-    let textQuery = rawQuery;
-
-    const colonIndex = rawQuery.indexOf(':');
-    if (colonIndex !== -1 && colonIndex < rawQuery.length - 1) {
-        const possiblePrefix = rawQuery.substring(0, colonIndex).trim();
-        if (!possiblePrefix.includes(' ') && possiblePrefix.length > 0) {
-            filterDomain = possiblePrefix.toLowerCase();
-            textQuery = rawQuery.substring(colonIndex + 1).trim();
-        }
-    }
-
-    showResults(await searchHistory(textQuery, filterDomain));
 }
 
-// Renders results and auto-selects the first one, so the highlight always
-// matches what pressing Enter will actually activate.
-function showResults(results) {
-    currentResults = results;
-    renderResults(currentResults, resultsList, activateResult, updateSelection);
-    selectedIndex = results.length > 0 ? 0 : -1;
+function closePalette() {
+    if (previewingTheme && settings) {
+        applyTheme(document.documentElement, committedTheme, settings.customTheme);
+        previewingTheme = false;
+    }
+    if (VIEW_MODE === 'overlay') {
+        notifyOverlay('close');
+    } else {
+        window.close();
+    }
+}
+
+function syncOverlayHeight() {
+    if (VIEW_MODE !== 'overlay' || !containerEl) return;
+    const height = Math.ceil(containerEl.getBoundingClientRect().height);
+    if (height > 0) notifyOverlay('resize', { height });
+}
+
+function setModePill(label) {
+    if (modePill) modePill.textContent = label || '';
+}
+
+function showResults(results, { mode = 'results' } = {}) {
+    currentResults = results || [];
+    renderResults(currentResults, resultsList, activateResult, updateSelection, { mode });
+    selectedIndex = currentResults.length > 0 ? 0 : -1;
     updateSelectionDOM(selectedIndex, resultsList);
+    if (countEl) {
+        countEl.textContent = currentResults.length > 0 ? `${currentResults.length}` : '';
+    }
+    // Live preview first theme item if browsing /theme
+    if (mode === 'results' && currentResults[0]?.previewTheme) {
+        previewTheme(currentResults[0].previewTheme);
+    }
+    requestAnimationFrame(syncOverlayHeight);
 }
 
-function renderCommandResult(title, subtitle, action) {
-    showResults([{ title, url: subtitle, action }]);
+function previewTheme(themeName) {
+    if (!settings) return;
+    previewingTheme = true;
+    applyTheme(document.documentElement, themeName, settings.customTheme);
+}
+
+function revertThemePreview() {
+    if (previewingTheme && settings) {
+        applyTheme(document.documentElement, committedTheme, settings.customTheme);
+        previewingTheme = false;
+    }
 }
 
 function updateSelection(index) {
     selectedIndex = index;
     updateSelectionDOM(selectedIndex, resultsList);
+    const item = currentResults[index];
+    if (!actionsMode && item?.previewTheme) {
+        previewTheme(item.previewTheme);
+    }
 }
 
-function activateResult(item) {
-    if (item.action) {
-        item.action();
+function setInputAndRun(text) {
+    searchInput.value = text;
+    searchInput.focus();
+    debouncedSearch.cancel();
+    performSearch(text);
+}
+
+async function performSearch(query) {
+    const myRequestId = ++requestId;
+    const rawQuery = (query || '').trim();
+    lastQuery = rawQuery;
+
+    if (actionsMode) {
+        exitActionsMode({ restoreInput: false });
+    }
+
+    if (rawQuery !== '/clear') {
+        clearConfirmArmed = false;
+    }
+
+    if (!rawQuery.startsWith('/theme')) {
+        revertThemePreview();
+    }
+
+    // 0. Help / command palette filter
+    if (rawQuery === '/' || rawQuery === '/help') {
+        setModePill('Commands');
+        showResults(getHelpCommands(rawQuery));
         return;
     }
 
-    if (item.isTab && item.id) {
-        chrome.windows.update(item.windowId, { focused: true });
-        chrome.tabs.update(item.id, { active: true });
-        window.close();
+    // 1. Calculator / Converter Mode
+    if (rawQuery.startsWith('=')) {
+        setModePill('Calc');
+        const calcItem = handleCalculator(rawQuery.slice(1));
+        showResults([
+            {
+                ...calcItem,
+                action: async () => {
+                    if (calcItem.ok && calcItem.copyValue && navigator.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(calcItem.copyValue);
+                        showToast(toastEl, `Copied ${calcItem.copyValue}`);
+                        setTimeout(closePalette, 350);
+                    }
+                },
+            },
+        ]);
         return;
     }
 
-    chrome.tabs.query({}, (tabs) => {
-        const targetUrl = item.url;
-        const existingTab = tabs.find(t => t.url === targetUrl);
-
-        if (existingTab) {
-            chrome.windows.update(existingTab.windowId, { focused: true });
-            chrome.tabs.update(existingTab.id, { active: true });
+    // 2. Clear History (two-step inline confirmation)
+    if (rawQuery === '/clear') {
+        setModePill('Danger');
+        if (!clearConfirmArmed) {
+            clearConfirmArmed = true;
+            showResults([
+                {
+                    title: 'Clear All Browser History?',
+                    url: 'Cannot be undone. Does not clear Flashback settings. Press Enter again to confirm.',
+                    source: 'command',
+                    isCommand: true,
+                    danger: true,
+                    action: () => performSearch('/clear'),
+                },
+            ]);
         } else {
-            chrome.tabs.create({ url: targetUrl });
+            showResults([{ title: 'Clearing history…', url: 'Please wait', source: 'command', isCommand: true }]);
+            if (api?.history?.deleteAll) {
+                await callApi(api.history.deleteAll.bind(api.history));
+            }
+            invalidateHistoryCache();
+            clearConfirmArmed = false;
+            showToast(toastEl, 'Browser history cleared');
+            setInputAndRun('');
         }
-        window.close();
-    });
+        return;
+    }
+
+    // 3. Explicit source filters
+    if (rawQuery.startsWith('/tabs')) {
+        setModePill('Tabs');
+        const results = await searchTabs(rawQuery.slice(5).trim(), settings);
+        if (myRequestId === requestId) showResults(results);
+        return;
+    }
+
+    if (rawQuery.startsWith('/closed')) {
+        setModePill('Closed');
+        const results = await searchRecentlyClosed(rawQuery.slice(7).trim(), settings);
+        if (myRequestId === requestId) showResults(results);
+        return;
+    }
+
+    if (rawQuery.startsWith('/bookmarks')) {
+        setModePill('Bookmarks');
+        const results = await searchBookmarks(rawQuery.slice(10).trim(), settings);
+        if (myRequestId === requestId) showResults(results);
+        return;
+    }
+
+    if (rawQuery.startsWith('/history')) {
+        setModePill('History');
+        const { filterDomain, textQuery } = parseDomainFilter(rawQuery.slice(8).trim());
+        const results = await searchHistory(textQuery, filterDomain, settings);
+        if (myRequestId === requestId) showResults(results);
+        return;
+    }
+
+    // 4. Tab Hygiene commands
+    if (rawQuery.startsWith('/dupes')) {
+        setModePill('Duplicates');
+        const dupes = await findDuplicateTabs();
+        if (myRequestId !== requestId) return;
+        if (dupes.length === 0) {
+            showResults([{ title: 'No duplicate tabs found', url: 'Everything is clean', source: 'command', isCommand: true }]);
+            return;
+        }
+        const totalExtras = dupes.reduce((sum, d) => sum + d.extras.length, 0);
+        const items = [
+            {
+                title: `Close all ${totalExtras} duplicate tab${totalExtras === 1 ? '' : 's'}`,
+                url: `Across ${dupes.length} URL${dupes.length === 1 ? '' : 's'} (keeps active/pinned copies)`,
+                source: 'command',
+                isCommand: true,
+                danger: true,
+                action: async () => {
+                    const ids = dupes.flatMap((d) => d.extras.map((t) => t.id)).filter((id) => id != null);
+                    if (ids.length > 0 && api?.tabs?.remove) {
+                        await callApi(api.tabs.remove.bind(api.tabs), ids);
+                    }
+                    showToast(toastEl, `Closed ${ids.length} duplicate tabs`);
+                    performSearch('/dupes');
+                },
+            },
+            ...dupes.map((d) => ({
+                title: `${d.keep.title || d.normalizedUrl} (${d.all.length}×)`,
+                url: `Close ${d.extras.length} duplicate${d.extras.length === 1 ? '' : 's'}`,
+                source: 'command',
+                isCommand: true,
+                action: async () => {
+                    const ids = d.extras.map((t) => t.id).filter((id) => id != null);
+                    if (ids.length > 0 && api?.tabs?.remove) {
+                        await callApi(api.tabs.remove.bind(api.tabs), ids);
+                    }
+                    showToast(toastEl, `Closed ${ids.length} duplicate${ids.length === 1 ? '' : 's'}`);
+                    performSearch('/dupes');
+                },
+            })),
+        ];
+        showResults(items);
+        return;
+    }
+
+    if (rawQuery.startsWith('/audible')) {
+        setModePill('Audio');
+        const results = await searchAudibleTabs();
+        if (myRequestId === requestId) {
+            if (results.length === 0) {
+                showResults([{ title: 'No audible or muted tabs', url: 'Quiet right now', source: 'command', isCommand: true }]);
+            } else {
+                showResults(results);
+            }
+        }
+        return;
+    }
+
+    if (rawQuery.startsWith('/groups')) {
+        setModePill('Groups');
+        const groups = await searchTabGroups(rawQuery.slice(7).trim());
+        if (myRequestId !== requestId) return;
+        if (groups.length === 0) {
+            showResults([{ title: 'No tab groups found', url: 'Create a group in your browser to manage it here', source: 'command', isCommand: true }]);
+            return;
+        }
+        showResults(
+            groups.map((g) => ({
+                ...g,
+                action: async () => {
+                    if (api?.tabGroups?.update) {
+                        await callApi(api.tabGroups.update.bind(api.tabGroups), g.groupId, { collapsed: !g.collapsed });
+                        showToast(toastEl, g.collapsed ? 'Group expanded' : 'Group collapsed');
+                        performSearch(rawQuery);
+                    }
+                },
+            }))
+        );
+        return;
+    }
+
+    // 5. Workspaces
+    if (rawQuery.startsWith('/save')) {
+        setModePill('Workspace');
+        const name = rawQuery.slice(5).trim();
+        if (!name) {
+            showResults([{ title: 'Save current window as workspace', url: 'Type /save <name> (e.g. /save work)', source: 'command', isCommand: true }]);
+            return;
+        }
+        showResults([
+            {
+                title: `Save workspace "${name}"`,
+                url: 'Snapshots all web tabs in the current window locally',
+                source: 'workspace',
+                isWorkspace: true,
+                action: async () => {
+                    try {
+                        const ws = await saveWorkspace(name);
+                        showToast(toastEl, `Saved "${ws.name}" (${ws.tabs.length} tabs)`);
+                        setInputAndRun('/workspaces');
+                    } catch (err) {
+                        showToast(toastEl, err.message || 'Could not save workspace');
+                    }
+                },
+            },
+        ]);
+        return;
+    }
+
+    if (rawQuery.startsWith('/restore') || rawQuery.startsWith('/workspaces')) {
+        setModePill('Workspaces');
+        const q = rawQuery.startsWith('/restore') ? rawQuery.slice(8).trim() : rawQuery.slice(11).trim();
+        const list = q ? await findWorkspace(q) : await listWorkspaces();
+        if (myRequestId !== requestId) return;
+        if (list.length === 0) {
+            showResults([{ title: 'No saved workspaces', url: 'Save one with /save <name>', source: 'command', isCommand: true }]);
+            return;
+        }
+        const items = [];
+        for (const ws of list) {
+            items.push({
+                title: ws.name,
+                url: `${ws.tabs.length} tab${ws.tabs.length === 1 ? '' : 's'} — Enter to open, Ctrl+Enter for new window`,
+                source: 'workspace',
+                isWorkspace: true,
+                workspaceId: ws.id,
+                action: async ({ newWindow = false } = {}) => {
+                    const res = await restoreWorkspace(ws.id, { newWindow });
+                    showToast(toastEl, `Opened ${res.opened} tabs from "${ws.name}"`);
+                    setTimeout(closePalette, 250);
+                },
+            });
+            if (rawQuery.startsWith('/workspaces')) {
+                items.push({
+                    title: `Delete "${ws.name}"`,
+                    url: 'Remove saved workspace',
+                    source: 'command',
+                    isCommand: true,
+                    danger: true,
+                    action: async () => {
+                        await deleteWorkspace(ws.id);
+                        showToast(toastEl, `Deleted "${ws.name}"`);
+                        performSearch('/workspaces');
+                    },
+                });
+            }
+        }
+        showResults(items);
+        return;
+    }
+
+    // 6. Bangs list
+    if (rawQuery.startsWith('/bangs')) {
+        setModePill('Bangs');
+        showResults(listBangResults(rawQuery.slice(6).trim(), settings.bangs));
+        return;
+    }
+
+    // 7. Opt-in Recall search
+    if (rawQuery.startsWith('/recall')) {
+        setModePill('Recall');
+        if (!settings.recallEnabled) {
+            showResults([
+                {
+                    title: 'Enable Local Page Recall in Settings',
+                    url: 'Opt-in IndexedDB full-text search across pages you visit (zero cloud)',
+                    source: 'command',
+                    isCommand: true,
+                    action: openSettingsPage,
+                },
+            ]);
+            return;
+        }
+        const rq = rawQuery.slice(7).trim();
+        if (!rq) {
+            showResults([{ title: 'Search inside visited pages', url: 'Type /recall <keywords>', source: 'command', isCommand: true }]);
+            return;
+        }
+        const results = await searchRecallPages(rq, 20);
+        if (myRequestId === requestId) showResults(results);
+        return;
+    }
+
+    // 8. Theme switcher with live preview
+    if (rawQuery.startsWith('/theme')) {
+        setModePill('Theme');
+        const filter = rawQuery.slice(6).trim().toLowerCase();
+        const available = getAvailableThemes(settings.customTheme);
+        const matches = available.filter(
+            (t) => !filter || t.includes(filter) || (THEME_LABELS[t] || t).toLowerCase().includes(filter)
+        );
+        const items = matches.map((t) => ({
+            title: `Theme: ${t === 'custom' && settings.customTheme?.name ? settings.customTheme.name : (THEME_LABELS[t] || t)}`,
+            url: t === committedTheme ? 'Current theme' : 'Arrow keys to preview · Enter to save',
+            source: 'command',
+            isCommand: true,
+            previewTheme: t,
+            action: async () => {
+                committedTheme = await setTheme(t, document.documentElement);
+                settings.theme = committedTheme;
+                previewingTheme = false;
+                showToast(toastEl, `Theme set to ${THEME_LABELS[committedTheme] || committedTheme}`);
+                setInputAndRun('');
+            },
+        }));
+        showResults(items);
+        return;
+    }
+
+    // 9. Settings & Shortcut commands
+    if (rawQuery.startsWith('/settings')) {
+        setModePill('Settings');
+        showResults([
+            {
+                title: 'Open Flashback Settings',
+                url: 'Configure themes, sources, bangs, excluded domains, and opt-in Page Recall',
+                source: 'command',
+                isCommand: true,
+                action: openSettingsPage,
+            },
+        ]);
+        return;
+    }
+
+    if (rawQuery.startsWith('/shortcut')) {
+        setModePill('Shortcut');
+        showResults([
+            {
+                title: 'Change Flashback Shortcut',
+                url: "Opens your browser's extension shortcuts page",
+                source: 'command',
+                isCommand: true,
+                action: () => {
+                    if (api?.tabs?.create) api.tabs.create({ url: getShortcutsPageUrl() });
+                    closePalette();
+                },
+            },
+        ]);
+        return;
+    }
+
+    // 10. Partial "/" command filter
+    if (rawQuery.startsWith('/')) {
+        setModePill('Commands');
+        showResults(getHelpCommands(rawQuery));
+        return;
+    }
+
+    // 11. Bang match + Unified Blended Search
+    const { filterDomain, textQuery } = parseDomainFilter(rawQuery);
+    setModePill(filterDomain ? `site:${filterDomain}` : '');
+
+    const results = await searchUnified(textQuery, filterDomain, settings);
+    if (myRequestId !== requestId) return;
+
+    const bangMatch = matchBang(rawQuery, settings.bangs);
+    if (bangMatch) {
+        results.unshift(bangMatch);
+    }
+
+    showResults(results);
 }
+
+function openSettingsPage() {
+    if (api?.runtime?.openOptionsPage) {
+        api.runtime.openOptionsPage();
+    } else if (api?.tabs?.create) {
+        api.tabs.create({ url: api.runtime.getURL('options.html') });
+    }
+    closePalette();
+}
+
+function openActionsForSelected() {
+    const item = currentResults[selectedIndex];
+    if (!item) return;
+    const actions = getActionsForItem(item, {
+        onClose: closePalette,
+        onToast: (msg) => showToast(toastEl, msg),
+        onRefresh: () => {
+            exitActionsMode({ restoreInput: true });
+            performSearch(searchInput.value);
+        },
+    });
+    if (actions.length === 0) return;
+
+    actionsMode = true;
+    actionTargetItem = item;
+    savedQueryBeforeActions = searchInput.value;
+    setModePill('Actions');
+    searchInput.value = '';
+    searchInput.placeholder = `Actions for "${(item.title || item.url).slice(0, 32)}"…`;
+    showResults(actions, { mode: 'actions' });
+}
+
+function exitActionsMode({ restoreInput = true } = {}) {
+    actionsMode = false;
+    actionTargetItem = null;
+    searchInput.placeholder = 'Search tabs, history, bookmarks, or type /';
+    if (restoreInput) {
+        searchInput.value = savedQueryBeforeActions;
+    }
+}
+
+async function activateResult(item, modifiers = {}) {
+    if (!item) return;
+
+    // Action menu execution
+    if (actionsMode && typeof item.run === 'function') {
+        await item.run();
+        return;
+    }
+
+    // Command autocomplete insert
+    if (item.insertText) {
+        setInputAndRun(item.insertText);
+        return;
+    }
+
+    // Workspace or custom command
+    if (item.action) {
+        await item.action({ newWindow: Boolean(modifiers.ctrlOrMeta) });
+        return;
+    }
+
+    // Closed tab / window restore
+    if (item.isClosedTab && item.sessionId && api?.sessions?.restore) {
+        await callApi(api.sessions.restore.bind(api.sessions), item.sessionId);
+        closePalette();
+        return;
+    }
+
+    // Shift+Enter copies URL directly
+    if (modifiers.shift && isSafeNavigableUrl(item.url) && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(item.url);
+        showToast(toastEl, 'Copied URL');
+        setTimeout(closePalette, 300);
+        return;
+    }
+
+    // Record frecency for real web navigations
+    if (isSafeNavigableUrl(item.url) && lastQuery && !item.isBang) {
+        recordSelection(lastQuery, item.url).catch(() => {});
+    }
+
+    // Ctrl/Cmd+Enter always opens in a new tab
+    if (modifiers.ctrlOrMeta && isSafeNavigableUrl(item.url)) {
+        await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
+        closePalette();
+        return;
+    }
+
+    // Switch directly to open tab
+    if (item.isTab && item.id != null) {
+        if (api?.windows?.update) await callApi(api.windows.update.bind(api.windows), item.windowId, { focused: true });
+        if (api?.tabs?.update) await callApi(api.tabs.update.bind(api.tabs), item.id, { active: true });
+        closePalette();
+        return;
+    }
+
+    // Smart switch-to-tab using normalized URLs (handles trailing slashes / hashes / utm_*)
+    if (isSafeNavigableUrl(item.url) && api?.tabs?.query) {
+        const tabs = await callApi(api.tabs.query.bind(api.tabs), {});
+        const targetNorm = normalizeUrl(item.url);
+        const existingTab = (tabs || []).find((t) => normalizeUrl(t.url) === targetNorm);
+        if (existingTab) {
+            if (api?.windows?.update) await callApi(api.windows.update.bind(api.windows), existingTab.windowId, { focused: true });
+            await callApi(api.tabs.update.bind(api.tabs), existingTab.id, { active: true });
+        } else {
+            await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
+        }
+        closePalette();
+    }
+}
+
+const debouncedSearch = debounce((val) => {
+    if (actionsMode) {
+        const q = (val || '').trim().toLowerCase();
+        const actions = getActionsForItem(actionTargetItem, {
+            onClose: closePalette,
+            onToast: (msg) => showToast(toastEl, msg),
+            onRefresh: () => {
+                exitActionsMode({ restoreInput: true });
+                performSearch(searchInput.value);
+            },
+        }).filter((a) => !q || a.title.toLowerCase().includes(q));
+        showResults(actions, { mode: 'actions' });
+        return;
+    }
+    performSearch(val);
+}, 20);
 
 function handleKeyNavigation(e) {
     if (e.key === 'Escape') {
-        window.close();
+        e.preventDefault();
+        if (actionsMode) {
+            exitActionsMode({ restoreInput: true });
+            performSearch(searchInput.value);
+            return;
+        }
+        closePalette();
         return;
     }
 
-    if (currentResults.length === 0) return;
-
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'Tab') {
         e.preventDefault();
-        const newIndex = Math.min(selectedIndex + 1, currentResults.length - 1);
-        updateSelection(newIndex);
+        if (actionsMode) {
+            exitActionsMode({ restoreInput: true });
+            performSearch(searchInput.value);
+            return;
+        }
+        const completed = autocompleteCommand(searchInput.value);
+        if (completed) {
+            setInputAndRun(completed);
+            return;
+        }
+        openActionsForSelected();
         return;
     }
 
-    if (e.key === 'ArrowUp') {
+    const vimDown = settings?.keybindingMode === 'vim' && e.ctrlKey && (e.key === 'j' || e.key === 'n');
+    const vimUp = settings?.keybindingMode === 'vim' && e.ctrlKey && (e.key === 'k' || e.key === 'p');
+
+    if (e.key === 'ArrowDown' || vimDown) {
         e.preventDefault();
-        const newIndex = Math.max(selectedIndex - 1, 0);
-        updateSelection(newIndex);
+        if (currentResults.length === 0) return;
+        const next = selectedIndex < currentResults.length - 1 ? selectedIndex + 1 : 0;
+        updateSelection(next);
+        return;
+    }
+
+    if (e.key === 'ArrowUp' || vimUp) {
+        e.preventDefault();
+        if (currentResults.length === 0) return;
+        const prev = selectedIndex > 0 ? selectedIndex - 1 : currentResults.length - 1;
+        updateSelection(prev);
         return;
     }
 
     if (e.key === 'Enter') {
         e.preventDefault();
-        if (selectedIndex !== -1 && currentResults[selectedIndex]) {
-            activateResult(currentResults[selectedIndex]);
-        } else if (currentResults.length > 0) {
-            activateResult(currentResults[0]);
+        // Flush any pending keystroke synchronously so Enter NEVER activates stale results
+        if (!actionsMode && debouncedSearch.pending()) {
+            debouncedSearch.cancel();
+            performSearch(searchInput.value).then(() => {
+                if (currentResults[selectedIndex]) {
+                    activateResult(currentResults[selectedIndex], {
+                        ctrlOrMeta: e.ctrlKey || e.metaKey,
+                        shift: e.shiftKey,
+                    });
+                }
+            });
+            return;
+        }
+        const target = currentResults[selectedIndex] || currentResults[0];
+        if (target) {
+            activateResult(target, {
+                ctrlOrMeta: e.ctrlKey || e.metaKey,
+                shift: e.shiftKey,
+            });
         }
     }
 }
+
+async function init() {
+    document.body.classList.remove('mode-popup', 'mode-overlay', 'mode-standalone');
+    document.body.classList.add(`mode-${VIEW_MODE}`);
+
+    settings = await loadSettings();
+    committedTheme = settings.theme || 'glass';
+    applyTheme(document.documentElement, committedTheme, settings.customTheme);
+
+    searchInput.addEventListener('input', (e) => {
+        const val = e.target.value;
+        // Run commands and calculator synchronously for instant feedback
+        if (!actionsMode && (val.trim().startsWith('=') || val.trim() === '/' || val.trim() === '/help')) {
+            debouncedSearch.cancel();
+            performSearch(val);
+            return;
+        }
+        debouncedSearch(val);
+    });
+
+    searchInput.addEventListener('keydown', handleKeyNavigation);
+
+    if (typeof ResizeObserver !== 'undefined' && containerEl) {
+        const ro = new ResizeObserver(syncOverlayHeight);
+        ro.observe(containerEl);
+    }
+
+    searchInput.focus();
+    await performSearch('');
+}
+
+document.addEventListener('DOMContentLoaded', init);
