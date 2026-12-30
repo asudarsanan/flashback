@@ -1,6 +1,6 @@
 import { getApi, callApi, getShortcutsPageUrl } from './js/browser.js';
 import { debounce, parseDomainFilter, normalizeUrl, isSafeNavigableUrl } from './js/utils.js';
-import { loadSettings, loadAiKeys } from './js/storage.js';
+import { loadSettings } from './js/storage.js';
 import { applyTheme, setTheme, getAvailableThemes, THEME_LABELS, THEME_SWATCHES } from './js/theme.js';
 import { recordSelection } from './js/frecency.js';
 import { matchBang, listBangResults } from './js/bangs.js';
@@ -18,8 +18,15 @@ import {
 } from './js/search.js';
 import { listWorkspaces, saveWorkspace, restoreWorkspace, deleteWorkspace, findWorkspace } from './js/workspaces.js';
 import { searchRecallPages } from './js/recall.js';
-import { planDeterministic, describeAction, executeActionPlan } from './js/ai-planner.js';
-import { generateActionPlan, PROVIDER_LABELS } from './js/ai-providers.js';
+import {
+    getEffectiveWorkflows,
+    findWorkflows,
+    matchWorkflowsForUnifiedSearch,
+    planWorkflow,
+    describeAction,
+    executeWorkflowPlan,
+    formatWorkflowMeta,
+} from './js/workflows.js';
 import { handleCalculator, getHelpCommands, autocompleteCommand } from './js/commands.js';
 import { getActionsForItem } from './js/actions.js';
 import { renderResults, updateSelectionDOM, showToast } from './js/ui.js';
@@ -149,10 +156,9 @@ async function performSearch(query) {
     }
 
     // 0. Help / command palette filter
-    const aiEnabled = Boolean(settings?.ai?.provider && settings.ai.provider !== 'off');
     if (rawQuery === '/' || rawQuery.toLowerCase() === '/help') {
         setModePill('Commands');
-        showResults(getHelpCommands(rawQuery, { aiEnabled }));
+        showResults(getHelpCommands(rawQuery));
         return;
     }
 
@@ -314,112 +320,70 @@ async function performSearch(query) {
         return;
     }
 
-    // 4.5 AI / Natural-Language Tab Actions (completely disabled when provider === 'off')
-    if (/^\/ai(?:\s|$)/i.test(rawQuery)) {
-        if (!aiEnabled) {
-            setModePill('AI Off');
+    // 4.5 User-Definable Tab Actions / Workflows (/actions & /run <name>)
+    if (/^\/actions(?:\s|$)/i.test(rawQuery)) {
+        setModePill('Actions');
+        const filter = rawQuery.slice(8).trim();
+        const workflows = getEffectiveWorkflows(settings);
+        const matches = findWorkflows(workflows, filter);
+        if (matches.length === 0) {
             showResults([
-                {
-                    title: 'AI features are disabled',
-                    url: '/ai is turned off. Enable an AI backend in Settings to use it.',
-                    source: 'command',
-                    isCommand: true,
-                    action: openSettingsPage,
-                },
+                { title: 'No matching custom actions', url: 'Create or edit actions in Settings', source: 'command', isCommand: true, action: openSettingsPage },
             ]);
             return;
         }
-        setModePill('AI');
-        const instruction = rawQuery.slice(3).trim();
-        if (!instruction) {
-            showResults([
-                { title: 'Plan tab actions with /ai <instruction>', url: 'Instant rules work with zero AI · typos like "clode tab" auto-correct', source: 'ai', isCommand: true, insertText: '/ai group tabs by domain' },
-                { title: 'group tabs by domain', url: 'Instant rule · groups every domain with 2+ tabs', source: 'command', isCommand: true, insertText: '/ai group tabs by domain' },
-                { title: 'close other tabs', url: 'Instant rule · keeps active & pinned tabs, saves undo snapshot', source: 'command', isCommand: true, insertText: '/ai close other tabs' },
-                { title: 'mute audible tabs', url: 'Instant rule · preview before applying', source: 'command', isCommand: true, insertText: '/ai mute audible tabs' },
-                { title: 'close dupes', url: 'Instant rule · saves undo snapshot', source: 'command', isCommand: true, insertText: '/ai close dupes' },
-            ]);
-            return;
-        }
+        const items = matches.map((wf) => ({
+            title: wf.name,
+            url: `${formatWorkflowMeta(wf)}${wf.description ? ` · ${wf.description}` : ''}`,
+            source: 'action',
+            isCommand: true,
+            action: () => runOrPreviewWorkflow(wf),
+        }));
+        items.push({
+            title: 'Create or edit custom actions…',
+            url: 'Open Settings → Custom Actions Builder',
+            source: 'command',
+            isCommand: true,
+            action: openSettingsPage,
+        });
+        showResults(items);
+        return;
+    }
 
-        const rawTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
-        if (myRequestId !== requestId) return;
-
-        // Exclude Flashback's own popup/options windows so /ai never targets itself
-        const extPrefix = api?.runtime?.getURL ? api.runtime.getURL('') : '';
-        const liveTabs = (rawTabs || []).filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix));
-
-        // Mark tabs in the user's current/host browser window for "this tab" / "other tabs"
-        if (api?.tabs?.query && liveTabs.length > 0) {
-            try {
-                const winTabs = await callApi(api.tabs.query.bind(api.tabs), { currentWindow: true });
-                const currentWinIds = new Set(
-                    (winTabs || [])
-                        .filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix))
-                        .map((t) => t.id)
-                );
-                if (currentWinIds.size > 0) {
-                    for (const t of liveTabs) {
-                        if (currentWinIds.has(t.id)) t._currentWindow = true;
-                    }
-                }
-            } catch {
-                // Ignore if currentWindow query isn't supported
-            }
-        }
-        if (myRequestId !== requestId) return;
-
-        // Instant zero-LLM preview when a deterministic rule matches
-        const fastPlan = planDeterministic(instruction, liveTabs);
-        if (fastPlan) {
-            renderAiPlanPreview(fastPlan, liveTabs);
-            return;
-        }
-
-        const provider = settings.ai.provider;
-
-        // Wait for explicit Enter before invoking the LLM (never call model on every keystroke)
-        const providerLabel = provider === 'builtin' || provider === 'antigravity'
-            ? (PROVIDER_LABELS[provider] || provider)
-            : (settings.ai.model || PROVIDER_LABELS[provider] || provider);
-        showResults([
-            {
-                title: `Ask ${providerLabel} to plan: "${instruction}"`,
-                url: 'Press Enter to generate a preview (nothing runs until you confirm)',
-                source: 'ai',
+    if (/^\/run(?:\s|$)/i.test(rawQuery)) {
+        setModePill('Run');
+        const q = rawQuery.slice(4).trim();
+        const workflows = getEffectiveWorkflows(settings);
+        const matches = findWorkflows(workflows, q);
+        if (!q) {
+            showResults(matches.map((wf) => ({
+                title: wf.name,
+                url: `${formatWorkflowMeta(wf)}${wf.description ? ` · ${wf.description}` : ''}`,
+                source: 'action',
                 isCommand: true,
-                action: async () => {
-                    const activeReqId = requestId;
-                    const isLocal = ['builtin', 'ollama', 'openai-compatible', 'antigravity'].includes(provider);
-                    showResults([{ title: isLocal ? 'Thinking locally…' : `Asking ${PROVIDER_LABELS[provider] || provider}…`, url: 'Preparing validated tab action preview', source: 'ai', isCommand: true }]);
-                    try {
-                        const apiKeys = await loadAiKeys();
-                        const plan = await generateActionPlan(instruction, liveTabs, settings.ai, apiKeys);
-                        if (activeReqId !== requestId) return;
-                        renderAiPlanPreview(plan, liveTabs);
-                    } catch (err) {
-                        if (activeReqId !== requestId) return;
-                        showResults([
-                            {
-                                title: 'AI action error',
-                                url: err.message || 'Check your AI settings',
-                                source: 'ai',
-                                isCommand: true,
-                                danger: true,
-                                action: openSettingsPage,
-                            },
-                            {
-                                title: 'Try instant rule: group tabs by domain',
-                                url: 'Works offline without an AI backend',
-                                source: 'command',
-                                isCommand: true,
-                                insertText: '/ai group tabs by domain',
-                            },
-                        ]);
-                    }
-                },
-            },
-        ]);
+                action: () => runOrPreviewWorkflow(wf),
+            })));
+            return;
+        }
+        const exact = matches.find((w) => (w.trigger || '').toLowerCase() === q.toLowerCase())
+            || matches.find((w) => (w.name || '').toLowerCase() === q.toLowerCase());
+        if (exact) {
+            await renderWorkflowPreview(exact, myRequestId);
+            return;
+        }
+        if (matches.length === 0) {
+            showResults([
+                { title: `No action matching "${q}"`, url: 'Type /actions to browse or open Settings to create one', source: 'command', isCommand: true, action: openSettingsPage },
+            ]);
+            return;
+        }
+        showResults(matches.map((wf) => ({
+            title: wf.name,
+            url: `${formatWorkflowMeta(wf)}${wf.description ? ` · ${wf.description}` : ''}`,
+            source: 'action',
+            isCommand: true,
+            action: () => runOrPreviewWorkflow(wf),
+        })));
         return;
     }
 
@@ -588,16 +552,28 @@ async function performSearch(query) {
     // 10. Partial "/" command filter
     if (rawQuery.startsWith('/')) {
         setModePill('Commands');
-        showResults(getHelpCommands(rawQuery, { aiEnabled }));
+        showResults(getHelpCommands(rawQuery));
         return;
     }
 
-    // 11. Bang match + Unified Blended Search
+    // 11. Bang match + Custom Workflow match + Unified Blended Search
     const { filterDomain, textQuery } = parseDomainFilter(rawQuery);
     setModePill(filterDomain ? `site:${filterDomain}` : '');
 
     const results = await searchUnified(textQuery, filterDomain, settings);
     if (myRequestId !== requestId) return;
+
+    const matchedWorkflows = matchWorkflowsForUnifiedSearch(getEffectiveWorkflows(settings), rawQuery);
+    for (let i = matchedWorkflows.length - 1; i >= 0; i--) {
+        const wf = matchedWorkflows[i];
+        results.unshift({
+            title: wf.name,
+            url: `${formatWorkflowMeta(wf)}${wf.description ? ` · ${wf.description}` : ''}`,
+            source: 'action',
+            isCommand: true,
+            action: () => runOrPreviewWorkflow(wf),
+        });
+    }
 
     const bangMatch = matchBang(rawQuery, settings.bangs);
     if (bangMatch) {
@@ -607,30 +583,94 @@ async function performSearch(query) {
     showResults(results);
 }
 
-function renderAiPlanPreview(plan, liveTabs) {
-    if (!plan || !plan.actions || plan.actions.length === 0) {
-        const note = plan?.warnings?.[0] || 'Try phrasing more specifically, e.g. "group github tabs as Dev"';
+async function fetchLiveTabsAndGroups() {
+    const rawTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
+    const extPrefix = api?.runtime?.getURL ? api.runtime.getURL('') : '';
+    const liveTabs = (rawTabs || []).filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix));
+
+    if (api?.tabs?.query && liveTabs.length > 0) {
+        try {
+            const winTabs = await callApi(api.tabs.query.bind(api.tabs), { currentWindow: true });
+            const currentWinIds = new Set(
+                (winTabs || [])
+                    .filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix))
+                    .map((t) => t.id)
+            );
+            for (const t of liveTabs) {
+                if (currentWinIds.has(t.id)) t._currentWindow = true;
+            }
+        } catch {
+            // Ignore if currentWindow query isn't supported
+        }
+    }
+
+    let liveGroups = [];
+    if (api?.tabGroups?.query) {
+        try {
+            liveGroups = (await callApi(api.tabGroups.query.bind(api.tabGroups), {})) || [];
+        } catch {
+            liveGroups = [];
+        }
+    }
+
+    return { liveTabs, liveGroups };
+}
+
+async function runOrPreviewWorkflow(workflow) {
+    if (!workflow) return;
+    if (workflow.confirm === 'instant') {
+        const { liveTabs, liveGroups } = await fetchLiveTabsAndGroups();
+        const plan = planWorkflow(workflow, liveTabs, liveGroups);
+        if (plan.actions.length === 0) {
+            showToast(toastEl, `${workflow.name}: nothing to change`);
+            return;
+        }
+        try {
+            const outcome = await executeWorkflowPlan(plan.actions, liveTabs, workflow.name);
+            const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
+            showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
+            setInputAndRun('/tabs');
+        } catch (err) {
+            showToast(toastEl, err?.message || 'Action failed');
+        }
+        return;
+    }
+    searchInput.value = `/run ${workflow.trigger || workflow.name}`;
+    lastQuery = searchInput.value;
+    await renderWorkflowPreview(workflow, ++requestId);
+}
+
+async function renderWorkflowPreview(workflow, myRequestId) {
+    setModePill('Preview');
+    const { liveTabs, liveGroups } = await fetchLiveTabsAndGroups();
+    if (myRequestId !== requestId) return;
+    const plan = planWorkflow(workflow, liveTabs, liveGroups);
+
+    if (!plan.actions || plan.actions.length === 0) {
+        const note = plan.warnings?.[0] || 'No matching tabs or groups right now';
         showResults([
-            { title: plan?.summary || 'No applicable actions', url: note, source: 'ai', isCommand: true },
+            { title: plan.summary, url: note, source: 'action', isCommand: true },
+            { title: 'Back to all actions', url: 'Type /actions', source: 'command', isCommand: true, insertText: '/actions' },
         ]);
         return;
     }
 
     const items = [];
     const applyAll = async () => {
-        const outcome = await executeActionPlan(plan.actions, liveTabs);
-        const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
-        showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
-        setInputAndRun('/tabs');
+        try {
+            const outcome = await executeWorkflowPlan(plan.actions, liveTabs, workflow.name);
+            const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
+            showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
+            setInputAndRun('/tabs');
+        } catch (err) {
+            showToast(toastEl, err?.message || 'Action failed');
+        }
     };
-
-    const sourceNote = plan.source === 'rules' ? 'Instant rule' : `Planned by ${plan.source}`;
-    const typoNote = plan.interpretedFrom ? `Interpreted "${plan.interpretedFrom}" → "${plan.interpretedAs}" · ` : '';
 
     items.push({
         title: `Apply: ${plan.summary}`,
-        url: `${typoNote}${sourceNote} · Enter to apply · Esc to cancel`,
-        source: 'ai',
+        url: 'Enter to run all steps · Esc to cancel',
+        source: 'action',
         isCommand: true,
         action: applyAll,
     });
@@ -639,15 +679,19 @@ function renderAiPlanPreview(plan, liveTabs) {
         const desc = describeAction(action, liveTabs);
         items.push({
             title: desc.title,
-            url: `${desc.subtitle ? `${desc.subtitle} · ` : ''}Enter to run this action only`,
-            source: 'ai',
+            url: `${desc.subtitle ? `${desc.subtitle} · ` : ''}Enter to run this step only`,
+            source: 'action',
             isCommand: true,
             danger: desc.danger,
             action: async () => {
-                const outcome = await executeActionPlan([action], liveTabs);
-                const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
-                showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
-                setInputAndRun('/tabs');
+                try {
+                    const outcome = await executeWorkflowPlan([action], liveTabs, workflow.name);
+                    const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
+                    showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
+                    setInputAndRun('/tabs');
+                } catch (err) {
+                    showToast(toastEl, err?.message || 'Step failed');
+                }
             },
         });
     }
@@ -841,8 +885,7 @@ function handleKeyNavigation(e) {
             performSearch(searchInput.value);
             return;
         }
-        const aiEnabled = Boolean(settings?.ai?.provider && settings.ai.provider !== 'off');
-        const completed = autocompleteCommand(searchInput.value, { aiEnabled });
+        const completed = autocompleteCommand(searchInput.value);
         if (completed) {
             setInputAndRun(completed);
             return;

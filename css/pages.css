@@ -279,6 +279,166 @@ input[type="checkbox"] {
     background: var(--badge-bg, rgba(255, 255, 255, 0.1));
 }
 
+/* Custom Actions / Workflows Builder */
+.wf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--separator-color, rgba(255, 255, 255, 0.08));
+}
+
+.wf-row:first-child {
+    border-top: none;
+    padding-top: 0;
+}
+
+.wf-row-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.wf-row-title {
+    font-size: 14px;
+    font-weight: 550;
+}
+
+.wf-trigger {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.1));
+    color: var(--input-color, #fff);
+    margin-left: 6px;
+}
+
+.wf-row-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.wf-row-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+.wf-editor {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid var(--separator-color, rgba(255, 255, 255, 0.16));
+    background: var(--badge-bg, rgba(255, 255, 255, 0.04));
+}
+
+.wf-editor h3 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.wf-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr 1fr;
+    gap: 10px;
+}
+
+@media (max-width: 640px) {
+    .wf-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wf-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--url-color, rgba(255, 255, 255, 0.7));
+}
+
+.wf-field input,
+.wf-field select {
+    width: 100%;
+}
+
+.wf-steps-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.wf-step-card {
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--separator-color, rgba(255, 255, 255, 0.14));
+    background: var(--popup-bg, #1c1c1e);
+    margin-bottom: 10px;
+}
+
+.wf-step-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.wf-step-head select {
+    flex: 1;
+}
+
+.wf-step-head .btn {
+    padding: 5px 8px;
+    font-size: 12px;
+}
+
+.wf-step-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.wf-checks {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.wf-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.wf-preview {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(10, 132, 255, 0.45);
+    background: rgba(10, 132, 255, 0.08);
+    font-size: 13px;
+}
+
+.wf-preview-item {
+    padding: 4px 0;
+}
+
+.wf-preview-item.danger {
+    color: var(--danger-color, #ff6b6b);
+}
+
 .cheat-item > code:first-child {
     background: none;
     padding: 0;

@@ -3,7 +3,8 @@
 import { evaluateExpression } from './calc.js';
 
 export const COMMAND_DEFINITIONS = [
-    { command: '/ai', description: 'Plan safe tab actions (group, close, mute, pin) via rules or local LLM', args: '<instruction>' },
+    { command: '/actions', description: 'Browse and run custom tab workflows', args: '[filter]' },
+    { command: '/run', description: 'Preview and run a custom action by name or trigger', args: '<name>' },
     { command: '/tabs', description: 'Search open tabs only', args: '<query>' },
     { command: '/bookmarks', description: 'Search within your bookmarks', args: '<query>' },
     { command: '/closed', description: 'List and restore recently closed tabs', args: '<query>' },
@@ -35,16 +36,15 @@ export function handleCalculator(expression) {
     };
 }
 
-export function getHelpCommands(filter = '', { aiEnabled = true } = {}) {
+export function getHelpCommands(filter = '') {
     const q = (filter || '').trim().toLowerCase();
     const list = COMMAND_DEFINITIONS.filter(
         (c) =>
-            (aiEnabled || c.command !== '/ai') &&
-            (!q ||
-                q === '/' ||
-                q === '/help' ||
-                c.command.includes(q) ||
-                c.description.toLowerCase().includes(q))
+            !q ||
+            q === '/' ||
+            q === '/help' ||
+            c.command.includes(q) ||
+            c.description.toLowerCase().includes(q)
     );
 
     const items = list.map((c) => ({
@@ -68,12 +68,10 @@ export function getHelpCommands(filter = '', { aiEnabled = true } = {}) {
     return items;
 }
 
-export function autocompleteCommand(rawQuery, { aiEnabled = true } = {}) {
+export function autocompleteCommand(rawQuery) {
     const q = (rawQuery || '').trim().toLowerCase();
     if (!q.startsWith('/') || q.includes(' ')) return null;
-    const match = COMMAND_DEFINITIONS.find(
-        (c) => (aiEnabled || c.command !== '/ai') && c.command.startsWith(q) && c.command !== q
-    );
+    const match = COMMAND_DEFINITIONS.find((c) => c.command.startsWith(q) && c.command !== q);
     if (!match) return null;
     return match.args ? `${match.command} ` : match.command;
 }

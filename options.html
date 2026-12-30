@@ -110,58 +110,54 @@
         </section>
 
         <section class="card">
-            <h2>AI Tab Actions <span class="privacy-pill">Opt-in · Preview First</span></h2>
-            <p class="card-desc">When turned <strong>Off</strong>, all AI features and the <code>/ai</code> command are completely disabled and hidden from command help. Pick a backend below to enable <code>/ai &lt;instruction&gt;</code> with preview-before-apply and undo snapshots.</p>
-            <div class="row">
-                <div>
-                    <div class="row-label">AI backend</div>
-                    <div class="row-sub">Choose Off to completely disable AI and <code>/ai</code>. Optional host permission is requested only for the backend you pick.</div>
-                </div>
-                <select id="opt-ai-provider">
-                    <option value="off">Off (AI &amp; /ai disabled)</option>
-                    <option value="builtin">Chrome Built-in AI (Gemini Nano)</option>
-                    <option value="ollama">Ollama (localhost:11434)</option>
-                    <option value="openai-compatible">OpenAI-compatible (LM Studio / llama.cpp)</option>
-                    <option value="antigravity">Antigravity (Local SDK Bridge)</option>
-                    <option value="claude">Claude (Anthropic API · BYO key)</option>
-                    <option value="gemini">Gemini (Google AI API · BYO key)</option>
-                </select>
-            </div>
-            <div id="ai-server-fields" style="display: none;">
-                <div class="row">
-                    <div>
-                        <div class="row-label">Local server endpoint</div>
-                        <div class="row-sub">Restricted to <code>localhost</code> / <code>127.0.0.1</code> only.</div>
-                    </div>
-                    <input type="text" id="opt-ai-endpoint" style="width: 240px;" placeholder="http://127.0.0.1:11434">
-                </div>
-            </div>
-            <div id="ai-model-row" style="display: none;">
-                <div class="row">
-                    <div>
-                        <div class="row-label">Model name</div>
-                        <div class="row-sub" id="ai-model-hint">e.g. <code>qwen2.5:3b</code>, <code>claude-haiku-4-5-20251001</code>, or <code>gemini-2.5-flash</code></div>
-                    </div>
-                    <input type="text" id="opt-ai-model" style="width: 240px;" placeholder="qwen2.5:3b">
-                </div>
-            </div>
-            <div id="ai-key-row" style="display: none;">
-                <div class="row">
-                    <div>
-                        <div class="row-label" id="ai-key-label">API key</div>
-                        <div class="row-sub">Stored only in <code>storage.local</code> — never synced, never included in backups.</div>
-                    </div>
-                    <input type="password" id="opt-ai-key" style="width: 240px;" autocomplete="off" placeholder="sk-...">
-                </div>
-            </div>
-            <div id="ai-antigravity-note" style="display: none;">
-                <div class="row">
-                    <div class="row-sub">Run the included read-only SDK bridge locally: <code>pip install google-antigravity && python3 scripts/antigravity-bridge.py</code></div>
-                </div>
-            </div>
+            <h2>Custom Actions &amp; Workflows <span class="privacy-pill">Local · Zero AI · Preview First</span></h2>
+            <p class="card-desc">Define deterministic multi-step tab macros triggered via <code>/run &lt;trigger&gt;</code>, <code>/actions</code>, or by typing the trigger name right in Flashback. Every close step saves an automatic undo snapshot.</p>
+            <div id="workflows-list"></div>
             <div class="btn-row">
-                <button class="btn" id="test-ai-btn" type="button">Test Connection</button>
-                <span class="row-sub" id="ai-status" style="align-self: center;"></span>
+                <button class="btn btn-primary" id="new-workflow-btn" type="button">+ New Action</button>
+                <button class="btn" id="reset-workflows-btn" type="button">Reset Defaults</button>
+                <button class="btn" id="export-workflows-btn" type="button">Export JSON</button>
+                <button class="btn" id="import-workflows-btn" type="button">Import JSON</button>
+                <input type="file" id="import-workflows-file" accept="application/json" style="display: none;">
+            </div>
+
+            <div id="workflow-editor" class="wf-editor" style="display: none;">
+                <h3 id="wf-editor-title">New Custom Action</h3>
+                <div class="wf-grid">
+                    <label class="wf-field">
+                        <span>Action name</span>
+                        <input type="text" id="wf-name" maxlength="48" placeholder="e.g. Research Mode">
+                    </label>
+                    <label class="wf-field">
+                        <span>Trigger alias</span>
+                        <input type="text" id="wf-trigger" maxlength="24" placeholder="e.g. research">
+                    </label>
+                    <label class="wf-field">
+                        <span>Confirmation</span>
+                        <select id="wf-confirm">
+                            <option value="preview">Preview first (recommended)</option>
+                            <option value="instant">Run instantly</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="wf-field" style="margin-top: 10px;">
+                    <span>Description (optional)</span>
+                    <input type="text" id="wf-desc" maxlength="120" placeholder="Short summary shown in the palette">
+                </label>
+
+                <div class="wf-steps-header">
+                    <span>Steps</span>
+                    <button class="btn" id="wf-add-step-btn" type="button">+ Add Step</button>
+                </div>
+                <div id="wf-steps-list"></div>
+
+                <div id="wf-preview-box" class="wf-preview" style="display: none;"></div>
+
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="wf-save-btn" type="button">Save Action</button>
+                    <button class="btn" id="wf-preview-btn" type="button">Dry-Run Preview</button>
+                    <button class="btn" id="wf-cancel-btn" type="button">Cancel</button>
+                </div>
             </div>
         </section>
 

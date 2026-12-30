@@ -28,7 +28,8 @@
 | `/audible` | Jump to or mute audible tabs |
 | `/groups` | Search and collapse/expand tab groups |
 | `/save <name>` / `/restore <name>` / `/workspaces` | Manage local tab workspaces |
-| `/ai <instruction>` | **Off by default** (completely disabled & hidden when Off). Enable in Settings for tab actions via instant rules, local AI (Gemini Nano / Ollama / LM Studio / Antigravity SDK bridge), or BYO Claude / Gemini API |
+| `/actions` | Browse and run custom multi-step tab workflows (10 built-in presets + visual builder in Settings) |
+| `/run <name>` | Preview and run a custom action by name or trigger (e.g. `/run focus`, `/run group`, `/run eod`) |
 | `/recall <query>` | Search opt-in local full-text page recall |
 | `/theme [name]` | Live-preview and switch among 10 built-in themes or custom JSON |
 | `/settings` / `/shortcut` | Open Settings or browser shortcuts page |

@@ -35,7 +35,8 @@ Everything stays on your device. No servers, no analytics, no tracking.
 - `sessions`: Lets the user list and restore recently closed tabs and windows via `/closed`.
 - `bookmarks`: Lets the user search and create bookmarks from the palette.
 - `favicon`: Displays locally cached site favicons without making external network requests.
-- `optional_host_permissions` (`http://*/*`, `https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`, `https://api.anthropic.com/*`, `https://generativelanguage.googleapis.com/*`): Requested **only** if the user explicitly enables Local Page Recall or selects a matching AI backend (Ollama/LM Studio/Antigravity bridge, Claude, or Gemini) in Settings; revoked when switched away or disabled.
+- **User-Definable Actions & Workflows (`/actions`, `/run`):** Build deterministic multi-step tab macros in Settings (no AI, no API keys) — ships with 10 presets including *Group by Domain*, *Close All Groups*, *Ungroup All*, *Focus Mode*, *Clean Duplicates*, and *End of Day*. Always previews every step with automatic undo snapshots before closing tabs.
+- `optional_host_permissions` (`http://*/*`, `https://*/*`): Requested **only** if the user explicitly enables Local Page Recall in Settings; revoked when disabled.
 
 ## Screenshot Plan (1280×800 PNGs before submission)
 1. **Hero:** Real floating Liquid Glass overlay open over a bright article/docs site showing unified blended results with badges.

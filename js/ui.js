@@ -11,7 +11,7 @@ const SOURCE_LABELS = {
     workspace: 'Workspace',
     group: 'Group',
     calc: 'Calc',
-    ai: 'AI',
+    action: 'Action',
     command: 'Command',
 };
 

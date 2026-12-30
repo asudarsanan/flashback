@@ -52,13 +52,10 @@ describe('commands', () => {
         assert.ok(dupes.some((c) => c.title.startsWith('/dupes')));
         assert.equal(autocompleteCommand('/dup'), '/dupes');
         assert.equal(autocompleteCommand('/bo'), '/bookmarks ');
+        assert.equal(autocompleteCommand('/act'), '/actions ');
+        assert.equal(autocompleteCommand('/ru'), '/run ');
         assert.equal(autocompleteCommand('plain'), null);
-
-        // When AI is disabled, /ai is hidden from help and autocomplete
-        assert.ok(getHelpCommands('/', { aiEnabled: true }).some((c) => c.title.startsWith('/ai')));
-        assert.ok(!getHelpCommands('/', { aiEnabled: false }).some((c) => c.title.startsWith('/ai')));
-        assert.ok(!getHelpCommands('/ai', { aiEnabled: false }).some((c) => c.title.startsWith('/ai')));
-        assert.equal(autocompleteCommand('/a', { aiEnabled: false }), '/audible');
+        assert.ok(!getHelpCommands('/').some((c) => c.title.startsWith('/ai')));
     });
 
     it('attaches single-key shortcuts matching visible Quick Action hints', () => {

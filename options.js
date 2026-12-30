@@ -1,9 +1,7 @@
-import { getApi, getShortcutsPageUrl } from './js/browser.js';
+import { getApi, callApi, getShortcutsPageUrl } from './js/browser.js';
 import {
     loadSettings,
     saveSettings,
-    loadAiKeys,
-    saveAiKeys,
     DEFAULT_BANGS,
     exportAllSettings,
     importAllSettings,
@@ -25,11 +23,17 @@ import {
     clearRecallIndex,
 } from './js/recall.js';
 import {
-    PROVIDER_DEFAULTS,
-    requestProviderHostPermission,
-    removeProviderHostPermission,
-    testAiConnection,
-} from './js/ai-providers.js';
+    STEP_DEFINITIONS,
+    ALLOWED_GROUP_COLORS,
+    DEFAULT_WORKFLOWS,
+    getEffectiveWorkflows,
+    sanitizeWorkflow,
+    sanitizeWorkflowList,
+    sanitizeTrigger,
+    planWorkflow,
+    describeAction,
+    formatWorkflowMeta,
+} from './js/workflows.js';
 
 const api = getApi();
 const banner = document.getElementById('status-banner');
@@ -48,17 +52,24 @@ const srcClosed = document.getElementById('src-closed');
 const optRecall = document.getElementById('opt-recall');
 const recallStats = document.getElementById('recall-stats');
 const clearRecallBtn = document.getElementById('clear-recall-btn');
-const optAiProvider = document.getElementById('opt-ai-provider');
-const aiServerFields = document.getElementById('ai-server-fields');
-const aiModelRow = document.getElementById('ai-model-row');
-const aiKeyRow = document.getElementById('ai-key-row');
-const aiKeyLabel = document.getElementById('ai-key-label');
-const optAiKey = document.getElementById('opt-ai-key');
-const aiAntigravityNote = document.getElementById('ai-antigravity-note');
-const optAiEndpoint = document.getElementById('opt-ai-endpoint');
-const optAiModel = document.getElementById('opt-ai-model');
-const testAiBtn = document.getElementById('test-ai-btn');
-const aiStatus = document.getElementById('ai-status');
+const workflowsList = document.getElementById('workflows-list');
+const newWorkflowBtn = document.getElementById('new-workflow-btn');
+const resetWorkflowsBtn = document.getElementById('reset-workflows-btn');
+const exportWorkflowsBtn = document.getElementById('export-workflows-btn');
+const importWorkflowsBtn = document.getElementById('import-workflows-btn');
+const importWorkflowsFile = document.getElementById('import-workflows-file');
+const workflowEditor = document.getElementById('workflow-editor');
+const wfEditorTitle = document.getElementById('wf-editor-title');
+const wfName = document.getElementById('wf-name');
+const wfTrigger = document.getElementById('wf-trigger');
+const wfConfirm = document.getElementById('wf-confirm');
+const wfDesc = document.getElementById('wf-desc');
+const wfAddStepBtn = document.getElementById('wf-add-step-btn');
+const wfStepsList = document.getElementById('wf-steps-list');
+const wfPreviewBox = document.getElementById('wf-preview-box');
+const wfSaveBtn = document.getElementById('wf-save-btn');
+const wfPreviewBtn = document.getElementById('wf-preview-btn');
+const wfCancelBtn = document.getElementById('wf-cancel-btn');
 const excludedTextarea = document.getElementById('excluded-domains');
 const saveExcludedBtn = document.getElementById('save-excluded-btn');
 const bangsList = document.getElementById('bangs-list');
@@ -71,7 +82,8 @@ const importFile = document.getElementById('import-file');
 const clearFrecencyBtn = document.getElementById('clear-frecency-btn');
 
 let settings = null;
-let aiKeys = { claude: '', gemini: '' };
+let editingWorkflowId = null;
+let editingSteps = [];
 
 function toast(msg) {
     banner.textContent = msg;
@@ -195,25 +207,392 @@ async function refreshRecallStats() {
     recallStats.textContent = `${count} page${count === 1 ? '' : 's'} indexed locally${granted ? '' : ' (host permission off)'}`;
 }
 
-function updateAiFieldsUI(provider) {
-    const isLocalServer = ['ollama', 'openai-compatible', 'antigravity'].includes(provider);
-    const showModel = ['ollama', 'openai-compatible', 'claude', 'gemini'].includes(provider);
-    const showKey = provider === 'claude' || provider === 'gemini';
-
-    aiServerFields.style.display = isLocalServer ? 'block' : 'none';
-    aiModelRow.style.display = showModel ? 'block' : 'none';
-    aiKeyRow.style.display = showKey ? 'block' : 'none';
-    aiAntigravityNote.style.display = provider === 'antigravity' ? 'block' : 'none';
-
-    if (provider === 'claude') {
-        aiKeyLabel.textContent = 'Anthropic API key';
-        optAiKey.placeholder = 'sk-ant-...';
-        optAiKey.value = aiKeys.claude || '';
-    } else if (provider === 'gemini') {
-        aiKeyLabel.textContent = 'Google Gemini API key';
-        optAiKey.placeholder = 'AIza...';
-        optAiKey.value = aiKeys.gemini || '';
+function renderWorkflows() {
+    workflowsList.textContent = '';
+    const list = getEffectiveWorkflows(settings);
+    if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'row-sub';
+        empty.textContent = 'No custom actions configured. Click "+ New Action" to build one.';
+        workflowsList.appendChild(empty);
+        return;
     }
+
+    for (const wf of list) {
+        const row = document.createElement('div');
+        row.className = 'wf-row';
+
+        const main = document.createElement('div');
+        main.className = 'wf-row-main';
+
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.checked = wf.enabled !== false;
+        toggle.title = 'Enable or disable action';
+        toggle.addEventListener('change', async () => {
+            const next = list.map((w) => (w.id === wf.id ? { ...w, enabled: toggle.checked } : w));
+            settings = await saveSettings({ workflows: next });
+            toast(`${wf.name} ${toggle.checked ? 'enabled' : 'disabled'}`);
+        });
+
+        const info = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'wf-row-title';
+        title.textContent = wf.name;
+        if (wf.trigger) {
+            const pill = document.createElement('span');
+            pill.className = 'wf-trigger';
+            pill.textContent = `/${wf.trigger}`;
+            title.appendChild(pill);
+        }
+        const sub = document.createElement('div');
+        sub.className = 'row-sub';
+        sub.textContent = `${formatWorkflowMeta(wf)}${wf.description ? ` — ${wf.description}` : ''}`;
+        info.appendChild(title);
+        info.appendChild(sub);
+
+        main.appendChild(toggle);
+        main.appendChild(info);
+
+        const actions = document.createElement('div');
+        actions.className = 'wf-row-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => openWorkflowEditor(wf));
+
+        const dupBtn = document.createElement('button');
+        dupBtn.type = 'button';
+        dupBtn.className = 'btn';
+        dupBtn.textContent = 'Duplicate';
+        dupBtn.addEventListener('click', async () => {
+            const copy = sanitizeWorkflow({
+                ...structuredClone(wf),
+                id: `${wf.id}-${Date.now().toString(36)}`,
+                name: `${wf.name} Copy`,
+                trigger: wf.trigger ? `${wf.trigger}2` : '',
+            });
+            if (!copy) return;
+            settings = await saveSettings({ workflows: [...list, copy] });
+            renderWorkflows();
+            toast(`Duplicated "${wf.name}"`);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+            const next = list.filter((w) => w.id !== wf.id);
+            settings = await saveSettings({ workflows: next });
+            if (editingWorkflowId === wf.id) closeWorkflowEditor();
+            renderWorkflows();
+            toast(`Deleted "${wf.name}"`);
+        });
+
+        actions.appendChild(editBtn);
+        actions.appendChild(dupBtn);
+        actions.appendChild(delBtn);
+
+        row.appendChild(main);
+        row.appendChild(actions);
+        workflowsList.appendChild(row);
+    }
+}
+
+function createEmptyStep(type = 'group_by_domain') {
+    const def = STEP_DEFINITIONS[type] || STEP_DEFINITIONS.group_by_domain;
+    const step = { type };
+    if (def.fields.includes('scope')) step.scope = 'current_window';
+    if (def.fields.includes('minTabs')) step.minTabs = 2;
+    if (def.fields.includes('domains')) step.domains = [];
+    if (def.fields.includes('keywords')) step.keywords = [];
+    if (def.fields.includes('exceptDomains')) step.exceptDomains = [];
+    if (def.fields.includes('title')) step.title = 'Group';
+    if (def.fields.includes('color')) step.color = 'blue';
+    if (def.fields.includes('name')) step.name = 'Saved Session';
+    if (def.fields.includes('protectPinned')) step.protectPinned = true;
+    if (def.fields.includes('protectActive')) step.protectActive = true;
+    return step;
+}
+
+function openWorkflowEditor(wf = null) {
+    editingWorkflowId = wf ? wf.id : null;
+    wfEditorTitle.textContent = wf ? `Edit "${wf.name}"` : 'New Custom Action';
+    wfName.value = wf ? wf.name : '';
+    wfTrigger.value = wf ? wf.trigger : '';
+    wfConfirm.value = wf ? wf.confirm : 'preview';
+    wfDesc.value = wf ? wf.description : '';
+    editingSteps = wf ? structuredClone(wf.steps) : [createEmptyStep('group_by_domain')];
+    wfPreviewBox.style.display = 'none';
+    renderEditorSteps();
+    workflowEditor.style.display = 'block';
+    wfName.focus();
+}
+
+function closeWorkflowEditor() {
+    workflowEditor.style.display = 'none';
+    editingWorkflowId = null;
+    editingSteps = [];
+    wfPreviewBox.style.display = 'none';
+}
+
+function buildStepSelect(selectedType, onChange) {
+    const sel = document.createElement('select');
+    const byCat = new Map();
+    for (const [type, def] of Object.entries(STEP_DEFINITIONS)) {
+        if (!byCat.has(def.category)) byCat.set(def.category, []);
+        byCat.get(def.category).push({ type, label: def.label });
+    }
+    for (const [cat, items] of byCat.entries()) {
+        const og = document.createElement('optgroup');
+        og.label = cat;
+        for (const item of items) {
+            const opt = document.createElement('option');
+            opt.value = item.type;
+            opt.textContent = item.label;
+            if (item.type === selectedType) opt.selected = true;
+            og.appendChild(opt);
+        }
+        sel.appendChild(og);
+    }
+    sel.addEventListener('change', () => onChange(sel.value));
+    return sel;
+}
+
+function renderEditorSteps() {
+    wfStepsList.textContent = '';
+    editingSteps.forEach((step, idx) => {
+        const def = STEP_DEFINITIONS[step.type] || STEP_DEFINITIONS.group_by_domain;
+        const card = document.createElement('div');
+        card.className = 'wf-step-card';
+
+        const head = document.createElement('div');
+        head.className = 'wf-step-head';
+
+        const typeSel = buildStepSelect(step.type, (nextType) => {
+            editingSteps[idx] = createEmptyStep(nextType);
+            renderEditorSteps();
+        });
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'btn';
+        upBtn.textContent = '↑';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => {
+            [editingSteps[idx - 1], editingSteps[idx]] = [editingSteps[idx], editingSteps[idx - 1]];
+            renderEditorSteps();
+        });
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'btn';
+        downBtn.textContent = '↓';
+        downBtn.disabled = idx === editingSteps.length - 1;
+        downBtn.addEventListener('click', () => {
+            [editingSteps[idx], editingSteps[idx + 1]] = [editingSteps[idx + 1], editingSteps[idx]];
+            renderEditorSteps();
+        });
+
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn btn-danger';
+        rmBtn.textContent = 'Remove';
+        rmBtn.disabled = editingSteps.length <= 1;
+        rmBtn.addEventListener('click', () => {
+            editingSteps.splice(idx, 1);
+            renderEditorSteps();
+        });
+
+        head.appendChild(typeSel);
+        head.appendChild(upBtn);
+        head.appendChild(downBtn);
+        head.appendChild(rmBtn);
+        card.appendChild(head);
+
+        const fieldsGrid = document.createElement('div');
+        fieldsGrid.className = 'wf-step-fields';
+
+        const addTextField = (label, value, placeholder, onInput) => {
+            const wrap = document.createElement('label');
+            wrap.className = 'wf-field';
+            const span = document.createElement('span');
+            span.textContent = label;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = value;
+            input.placeholder = placeholder;
+            input.addEventListener('input', () => onInput(input.value));
+            wrap.appendChild(span);
+            wrap.appendChild(input);
+            fieldsGrid.appendChild(wrap);
+        };
+
+        if (def.fields.includes('scope')) {
+            const wrap = document.createElement('label');
+            wrap.className = 'wf-field';
+            const span = document.createElement('span');
+            span.textContent = 'Scope';
+            const sel = document.createElement('select');
+            for (const [val, txt] of [['current_window', 'Current window'], ['all_windows', 'All windows']]) {
+                const o = document.createElement('option');
+                o.value = val;
+                o.textContent = txt;
+                if ((step.scope || 'current_window') === val) o.selected = true;
+                sel.appendChild(o);
+            }
+            sel.addEventListener('change', () => { step.scope = sel.value; });
+            wrap.appendChild(span);
+            wrap.appendChild(sel);
+            fieldsGrid.appendChild(wrap);
+        }
+
+        if (def.fields.includes('minTabs')) {
+            const wrap = document.createElement('label');
+            wrap.className = 'wf-field';
+            const span = document.createElement('span');
+            span.textContent = 'Min tabs per group';
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = '2';
+            input.max = '20';
+            input.value = String(step.minTabs || 2);
+            input.addEventListener('input', () => { step.minTabs = parseInt(input.value, 10) || 2; });
+            wrap.appendChild(span);
+            wrap.appendChild(input);
+            fieldsGrid.appendChild(wrap);
+        }
+
+        if (def.fields.includes('title')) {
+            addTextField('Group name', step.title || '', 'e.g. Research', (v) => { step.title = v; });
+        }
+
+        if (def.fields.includes('color')) {
+            const wrap = document.createElement('label');
+            wrap.className = 'wf-field';
+            const span = document.createElement('span');
+            span.textContent = 'Group color';
+            const sel = document.createElement('select');
+            for (const c of ALLOWED_GROUP_COLORS) {
+                const o = document.createElement('option');
+                o.value = c;
+                o.textContent = c[0].toUpperCase() + c.slice(1);
+                if ((step.color || 'blue') === c) o.selected = true;
+                sel.appendChild(o);
+            }
+            sel.addEventListener('change', () => { step.color = sel.value; });
+            wrap.appendChild(span);
+            wrap.appendChild(sel);
+            fieldsGrid.appendChild(wrap);
+        }
+
+        if (def.fields.includes('name')) {
+            addTextField('Workspace name', step.name || '', 'e.g. End of Day', (v) => { step.name = v; });
+        }
+
+        if (def.fields.includes('domains')) {
+            addTextField('Domains (comma-separated)', (step.domains || []).join(', '), 'youtube.com, reddit.com', (v) => {
+                step.domains = v.split(',').map((s) => s.trim()).filter(Boolean);
+            });
+        }
+
+        if (def.fields.includes('keywords')) {
+            addTextField('Title keywords (comma-separated)', (step.keywords || []).join(', '), 'docs, pull request', (v) => {
+                step.keywords = v.split(',').map((s) => s.trim()).filter(Boolean);
+            });
+        }
+
+        if (def.fields.includes('exceptDomains')) {
+            addTextField('Except domains', (step.exceptDomains || []).join(', '), 'meet.google.com, zoom.us', (v) => {
+                step.exceptDomains = v.split(',').map((s) => s.trim()).filter(Boolean);
+            });
+        }
+
+        if (fieldsGrid.children.length > 0) card.appendChild(fieldsGrid);
+
+        if (def.fields.includes('protectPinned') || def.fields.includes('protectActive')) {
+            const checks = document.createElement('div');
+            checks.className = 'wf-checks';
+            if (def.fields.includes('protectPinned')) {
+                const lbl = document.createElement('label');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = step.protectPinned !== false;
+                cb.addEventListener('change', () => { step.protectPinned = cb.checked; });
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode('Protect pinned tabs'));
+                checks.appendChild(lbl);
+            }
+            if (def.fields.includes('protectActive')) {
+                const lbl = document.createElement('label');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = step.protectActive !== false;
+                cb.addEventListener('change', () => { step.protectActive = cb.checked; });
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode('Protect active tab'));
+                checks.appendChild(lbl);
+            }
+            card.appendChild(checks);
+        }
+
+        wfStepsList.appendChild(card);
+    });
+}
+
+function collectDraftWorkflow() {
+    return sanitizeWorkflow({
+        id: editingWorkflowId || `wf-${Date.now().toString(36)}`,
+        name: wfName.value.trim(),
+        trigger: sanitizeTrigger(wfTrigger.value),
+        description: wfDesc.value.trim(),
+        confirm: wfConfirm.value === 'instant' ? 'instant' : 'preview',
+        enabled: true,
+        steps: editingSteps,
+    });
+}
+
+async function runDryRunPreview() {
+    const draft = collectDraftWorkflow();
+    if (!draft) {
+        toast('Add a name and at least one step first');
+        return;
+    }
+    const rawTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
+    const extPrefix = api?.runtime?.getURL ? api.runtime.getURL('') : '';
+    const liveTabs = (rawTabs || []).filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix));
+    const liveGroups = api?.tabGroups?.query ? (await callApi(api.tabGroups.query.bind(api.tabGroups), {})) || [] : [];
+    const plan = planWorkflow(draft, liveTabs, liveGroups);
+
+    wfPreviewBox.textContent = '';
+    const heading = document.createElement('strong');
+    heading.textContent = `Dry run on ${liveTabs.length} open tab${liveTabs.length === 1 ? '' : 's'}: ${plan.summary}`;
+    wfPreviewBox.appendChild(heading);
+
+    if (plan.actions.length === 0) {
+        const line = document.createElement('div');
+        line.className = 'wf-preview-item';
+        line.textContent = 'No matching tabs or groups right now (zero changes).';
+        wfPreviewBox.appendChild(line);
+    } else {
+        for (const action of plan.actions) {
+            const desc = describeAction(action, liveTabs);
+            const line = document.createElement('div');
+            line.className = `wf-preview-item${desc.danger ? ' danger' : ''}`;
+            line.textContent = `• ${desc.title}${desc.subtitle ? ` — ${desc.subtitle}` : ''}`;
+            wfPreviewBox.appendChild(line);
+        }
+    }
+    for (const w of plan.warnings || []) {
+        const line = document.createElement('div');
+        line.className = 'wf-preview-item';
+        line.textContent = `Note: ${w}`;
+        wfPreviewBox.appendChild(line);
+    }
+    wfPreviewBox.style.display = 'block';
 }
 
 function hydrateForm() {
@@ -231,16 +610,13 @@ function hydrateForm() {
     srcHistory.checked = settings.sources.history;
     srcClosed.checked = settings.sources.closed;
     optRecall.checked = settings.recallEnabled;
-    optAiProvider.value = settings.ai.provider;
-    optAiEndpoint.value = settings.ai.endpoint;
-    optAiModel.value = settings.ai.model;
-    updateAiFieldsUI(settings.ai.provider);
+    renderWorkflows();
     excludedTextarea.value = settings.excludedDomains.join('\n');
     renderBangs();
 }
 
 async function init() {
-    [settings, aiKeys] = await Promise.all([loadSettings(), loadAiKeys()]);
+    settings = await loadSettings();
     hydrateForm();
     await Promise.all([refreshRecallStats(), renderWorkspaces()]);
 
@@ -325,86 +701,69 @@ async function init() {
         toast('Recall index cleared');
     });
 
-    optAiProvider.addEventListener('change', async () => {
-        const provider = optAiProvider.value;
-        const prevProvider = settings.ai.provider;
-        if (provider !== 'off' && provider !== 'builtin') {
-            const granted = await requestProviderHostPermission(provider);
-            if (!granted) {
-                optAiProvider.value = prevProvider;
-                toast('Host permission declined');
-                return;
-            }
+    newWorkflowBtn.addEventListener('click', () => openWorkflowEditor(null));
+    wfCancelBtn.addEventListener('click', closeWorkflowEditor);
+    wfAddStepBtn.addEventListener('click', () => {
+        if (editingSteps.length >= 12) {
+            toast('Maximum 12 steps per action');
+            return;
         }
-        if (prevProvider !== provider && prevProvider !== 'off' && prevProvider !== 'builtin') {
-            const prevLocal = ['ollama', 'openai-compatible', 'antigravity'].includes(prevProvider);
-            const nextLocal = ['ollama', 'openai-compatible', 'antigravity'].includes(provider);
-            if (!(prevLocal && nextLocal)) {
-                await removeProviderHostPermission(prevProvider);
-            }
+        editingSteps.push(createEmptyStep('close_matching'));
+        renderEditorSteps();
+    });
+    wfPreviewBtn.addEventListener('click', runDryRunPreview);
+    wfSaveBtn.addEventListener('click', async () => {
+        const draft = collectDraftWorkflow();
+        if (!draft) {
+            toast('Enter an action name and at least one valid step');
+            return;
         }
-        const defaults = PROVIDER_DEFAULTS[provider] || {};
-        const nextEndpoint = defaults.endpoint || settings.ai.endpoint;
-        const nextModel = defaults.model || settings.ai.model;
-        optAiEndpoint.value = nextEndpoint;
-        optAiModel.value = nextModel;
-        settings = await saveSettings({ ai: { provider, endpoint: nextEndpoint, model: nextModel } });
-        updateAiFieldsUI(provider);
-        aiStatus.textContent = '';
-        toast(`AI backend: ${provider}`);
+        const list = getEffectiveWorkflows(settings);
+        const idx = list.findIndex((w) => w.id === editingWorkflowId);
+        const next = idx >= 0 ? list.map((w, i) => (i === idx ? draft : w)) : [...list, draft];
+        settings = await saveSettings({ workflows: next });
+        closeWorkflowEditor();
+        renderWorkflows();
+        toast(`Saved "${draft.name}"`);
     });
 
-    let keySaveTimer = null;
-    async function persistActiveAiKey() {
-        const provider = settings.ai.provider;
-        if (provider === 'claude' || provider === 'gemini') {
-            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
+    resetWorkflowsBtn.addEventListener('click', async () => {
+        settings = await saveSettings({ workflows: structuredClone(DEFAULT_WORKFLOWS) });
+        closeWorkflowEditor();
+        renderWorkflows();
+        toast('Restored default actions');
+    });
+
+    exportWorkflowsBtn.addEventListener('click', () => {
+        const payload = { version: 2, workflows: getEffectiveWorkflows(settings) };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `flashback-actions-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast('Exported actions JSON');
+    });
+
+    importWorkflowsBtn.addEventListener('click', () => importWorkflowsFile.click());
+    importWorkflowsFile.addEventListener('change', async () => {
+        const file = importWorkflowsFile.files?.[0];
+        if (!file) return;
+        try {
+            const parsed = JSON.parse(await file.text());
+            const rawArr = Array.isArray(parsed) ? parsed : parsed?.workflows;
+            if (!Array.isArray(rawArr)) throw new Error('Expected a JSON array or { workflows: [...] }');
+            const clean = sanitizeWorkflowList(rawArr);
+            settings = await saveSettings({ workflows: clean });
+            closeWorkflowEditor();
+            renderWorkflows();
+            toast(`Imported ${clean.length} action${clean.length === 1 ? '' : 's'}`);
+        } catch (err) {
+            toast(`Import failed: ${err.message}`);
+        } finally {
+            importWorkflowsFile.value = '';
         }
-    }
-
-    optAiKey.addEventListener('input', () => {
-        clearTimeout(keySaveTimer);
-        keySaveTimer = setTimeout(() => {
-            persistActiveAiKey().catch(() => {});
-        }, 250);
-    });
-
-    optAiKey.addEventListener('change', async () => {
-        clearTimeout(keySaveTimer);
-        const provider = settings.ai.provider;
-        if (provider === 'claude' || provider === 'gemini') {
-            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
-            toast('API key saved locally (never synced)');
-        }
-    });
-
-    optAiEndpoint.addEventListener('change', async () => {
-        settings = await saveSettings({ ai: { endpoint: optAiEndpoint.value.trim() } });
-        toast('Saved AI endpoint');
-    });
-
-    optAiModel.addEventListener('change', async () => {
-        settings = await saveSettings({ ai: { model: optAiModel.value.trim() } });
-        toast('Saved AI model');
-    });
-
-    testAiBtn.addEventListener('click', async () => {
-        clearTimeout(keySaveTimer);
-        const provider = settings.ai.provider;
-        const liveEndpoint = optAiEndpoint.value.trim();
-        const liveModel = optAiModel.value.trim();
-        const liveSettings = {
-            ...settings.ai,
-            ...(liveEndpoint ? { endpoint: liveEndpoint } : {}),
-            ...(liveModel ? { model: liveModel } : {}),
-        };
-        if (provider === 'claude' || provider === 'gemini') {
-            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
-        }
-        aiStatus.textContent = 'Checking…';
-        const res = await testAiConnection(liveSettings, aiKeys);
-        aiStatus.textContent = res.message;
-        toast(res.ok ? res.message : `AI check failed: ${res.message}`);
     });
 
     saveExcludedBtn.addEventListener('click', async () => {

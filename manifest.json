@@ -15,11 +15,7 @@
     ],
     "optional_host_permissions": [
         "http://*/*",
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*",
-        "https://api.anthropic.com/*",
-        "https://generativelanguage.googleapis.com/*"
+        "https://*/*"
     ],
     "background": {
         "service_worker": "background.js",
