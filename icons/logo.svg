@@ -43,26 +43,26 @@
   <rect x="30" y="30" width="452" height="452" rx="106" stroke="url(#rimStroke)" stroke-width="4" />
 
   <!-- Minimal Rewind-Search Lens Glyph (uniform SF Symbols stroke weight) -->
-  <!-- Arc from 206° clockwise through top (270°), right (0°), handle (45°), bottom (90°) to 148° -->
+  <!-- Arc from 205° clockwise through top (270°), right (0°), handle (45°), bottom (90°) to 148° -->
   <path
-    d="M 140.6 190.5 A 108.5 108.5 0 1 1 146.1 295.6"
+    d="M 135.2 188.2 A 109.6 109.6 0 1 1 141.6 292.6"
     stroke="url(#glyphGrad)"
-    stroke-width="34"
+    stroke-width="32.8"
     stroke-linecap="round"
   />
-  <!-- Symmetric counter-clockwise rewind chevron tangent at 206° -->
+  <!-- Solid rounded-triangle counter-clockwise rewind arrowhead -->
   <path
-    d="M 184.4 171.0 L 140.6 190.5 L 129.0 144.0"
+    d="M 128.6 229.7 L 106.6 172.3 L 167.3 181.9 Z"
+    fill="url(#glyphGrad)"
     stroke="url(#glyphGrad)"
-    stroke-width="32"
-    stroke-linecap="round"
+    stroke-width="12.3"
     stroke-linejoin="round"
   />
   <!-- Magnifying glass handle extending from 45° -->
   <path
-    d="M 314.8 314.8 L 377.0 377.0"
+    d="M 312.0 312.0 L 375.3 375.3"
     stroke="url(#glyphGrad)"
-    stroke-width="34"
+    stroke-width="32.8"
     stroke-linecap="round"
   />
 </svg>
