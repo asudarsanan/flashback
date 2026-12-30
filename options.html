@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flashback Settings</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/pages.css">
+</head>
+
+<body>
+    <main class="page-shell">
+        <header class="hero">
+            <img src="icons/icon128.png" alt="Flashback logo">
+            <div>
+                <h1>Flashback Settings</h1>
+                <p>Local-first preferences synced via browser storage. Zero telemetry, zero external servers.</p>
+            </div>
+        </header>
+
+        <section class="card">
+            <h2>Appearance</h2>
+            <p class="card-desc">Choose a built-in theme or import a safe custom CSS-variable theme JSON.</p>
+            <div class="theme-grid" id="theme-grid"></div>
+            <div style="margin-top: 16px;">
+                <div class="row-label" style="margin-bottom: 6px;">Custom Theme JSON (optional)</div>
+                <textarea id="custom-theme-input" placeholder='{"name": "Ocean", "variables": {"--bg-overlay": "rgba(10, 35, 66, 0.85)", "--input-color": "#e0f2fe"}}'></textarea>
+                <div class="btn-row">
+                    <button class="btn" id="apply-custom-theme-btn" type="button">Apply Custom Theme</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Search &amp; Behavior</h2>
+            <div class="row">
+                <div>
+                    <div class="row-label">Floating overlay mode</div>
+                    <div class="row-sub">Inject a blurred Spotlight overlay on normal pages (uses activeTab + scripting, no &lt;all_urls&gt;).</div>
+                </div>
+                <input type="checkbox" id="opt-overlay">
+            </div>
+            <div class="row">
+                <div>
+                    <div class="row-label">Keybinding mode</div>
+                    <div class="row-sub">Vim mode adds Ctrl+J/K and Ctrl+N/P navigation.</div>
+                </div>
+                <select id="opt-keybinding">
+                    <option value="standard">Standard (Arrows)</option>
+                    <option value="vim">Vim (Arrows + Ctrl+J/K/N/P)</option>
+                </select>
+            </div>
+            <div class="row">
+                <div>
+                    <div class="row-label">Max results</div>
+                    <div class="row-sub">Number of results shown in unified search (5–50).</div>
+                </div>
+                <input type="number" id="opt-max-results" min="5" max="50" style="width: 80px;">
+            </div>
+            <div class="row">
+                <div>
+                    <div class="row-label">Warm history window (days)</div>
+                    <div class="row-sub">Older history is still searched automatically when you type a query.</div>
+                </div>
+                <input type="number" id="opt-history-days" min="1" max="3650" style="width: 90px;">
+            </div>
+            <div class="row">
+                <div>
+                    <div class="row-label">Keyboard shortcut</div>
+                    <div class="row-sub">Rebind the hotkey that opens Flashback.</div>
+                </div>
+                <button class="btn" id="shortcut-btn" type="button">Open Shortcuts</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Search Sources</h2>
+            <div class="row">
+                <div class="row-label">Open tabs</div>
+                <input type="checkbox" id="src-tabs">
+            </div>
+            <div class="row">
+                <div class="row-label">Bookmarks</div>
+                <input type="checkbox" id="src-bookmarks">
+            </div>
+            <div class="row">
+                <div class="row-label">Browsing history</div>
+                <input type="checkbox" id="src-history">
+            </div>
+            <div class="row">
+                <div class="row-label">Recently closed tabs</div>
+                <input type="checkbox" id="src-closed">
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Local Page Recall <span class="privacy-pill">Opt-in · On-Device</span></h2>
+            <p class="card-desc">Indexes visible text of pages you visit into local IndexedDB so you can search by page content (e.g. "postgres advisory locks"). Turning this on requests optional host access strictly to read text locally — nothing is ever uploaded.</p>
+            <div class="row">
+                <div>
+                    <div class="row-label">Enable Local Page Recall</div>
+                    <div class="row-sub" id="recall-stats">0 pages indexed locally</div>
+                </div>
+                <input type="checkbox" id="opt-recall">
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-danger" id="clear-recall-btn" type="button">Clear Recall Index</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Excluded Domains</h2>
+            <p class="card-desc">One domain per line (e.g. <code>bank.example.com</code>). Matches are hidden from search and skipped by Page Recall.</p>
+            <textarea id="excluded-domains" placeholder="bank.example.com&#10;internal.corp"></textarea>
+            <div class="btn-row">
+                <button class="btn" id="save-excluded-btn" type="button">Save Exclusions</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Custom Bangs &amp; Quick Links</h2>
+            <p class="card-desc">Type the prefix followed by a query (e.g. <code>gh react</code>). Use <code>%s</code> as the query placeholder.</p>
+            <div id="bangs-list"></div>
+            <form class="bang-form" id="add-bang-form">
+                <input type="text" id="bang-prefix" placeholder="jira" required>
+                <input type="text" id="bang-name" placeholder="Jira Search" required>
+                <input type="text" id="bang-url" placeholder="https://example.com/search?q=%s" required>
+                <button class="btn btn-primary" type="submit">Add</button>
+            </form>
+            <div class="btn-row">
+                <button class="btn" id="reset-bangs-btn" type="button">Reset Default Bangs</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Saved Workspaces</h2>
+            <p class="card-desc">Save the current window anytime with <code>/save &lt;name&gt;</code> inside Flashback.</p>
+            <div id="workspaces-list"></div>
+        </section>
+
+        <section class="card">
+            <h2>Backup &amp; Maintenance</h2>
+            <div class="btn-row">
+                <button class="btn" id="export-btn" type="button">Export JSON Backup</button>
+                <button class="btn" id="import-btn" type="button">Import JSON Backup</button>
+                <input type="file" id="import-file" accept="application/json" style="display: none;">
+                <button class="btn btn-danger" id="clear-frecency-btn" type="button">Reset Ranking Data</button>
+            </div>
+        </section>
+    </main>
+
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
+    <script type="module" src="options.js"></script>
+</body>
+
+</html>
