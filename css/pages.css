@@ -180,6 +180,27 @@ textarea {
     outline: none;
 }
 
+/* Native <select> popups cannot render translucent rgba() backgrounds safely —
+   use the theme's opaque --popup-bg so option text is always high-contrast. */
+select {
+    background-color: var(--popup-bg, #1c1c1e);
+    color: var(--input-color, #f5f5f7);
+    cursor: pointer;
+}
+
+select option {
+    background-color: var(--popup-bg, #1c1c1e);
+    color: var(--input-color, #f5f5f7);
+}
+
+select:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+textarea:focus {
+    border-color: #0a84ff;
+}
+
 textarea {
     width: 100%;
     min-height: 92px;
