@@ -901,7 +901,34 @@ async function init() {
         debouncedSearch(val);
     });
 
+    function focusSearchInput() {
+        if (searchInput && document.activeElement !== searchInput) {
+            searchInput.focus({ preventScroll: true });
+        }
+    }
+
     searchInput.addEventListener('keydown', handleKeyNavigation);
+
+    // Ensure keystrokes work immediately when the cross-origin overlay iframe receives focus
+    window.addEventListener('focus', focusSearchInput);
+    window.addEventListener('message', (event) => {
+        if (VIEW_MODE !== 'overlay' || event.source !== window.parent) return;
+        const msg = event.data;
+        if (msg && msg.source === 'flashback' && msg.nonce === OVERLAY_NONCE && msg.type === 'focus') {
+            focusSearchInput();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (document.activeElement === searchInput) return;
+        if (e.key === 'Escape' || e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab') {
+            focusSearchInput();
+            handleKeyNavigation(e);
+            return;
+        }
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            focusSearchInput();
+        }
+    });
 
     // Track pointer position softly for Apple Liquid Glass specular light refraction
     if (containerEl && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {

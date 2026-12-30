@@ -192,9 +192,11 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     const stage = document.createElement('div');
     stage.className = 'stage';
 
+    const iframeOrigin = new URL(iframeUrl).origin;
     const iframe = document.createElement('iframe');
     iframe.src = `${iframeUrl}?mode=overlay&nonce=${encodeURIComponent(nonce)}&cs=${encodeURIComponent(iframeColorScheme)}&tone=${encodeURIComponent(glassTone)}`;
     iframe.setAttribute('allow', 'clipboard-write');
+    iframe.setAttribute('tabindex', '-1');
     iframe.setAttribute('title', 'Flashback Search');
 
     stage.appendChild(iframe);
@@ -214,6 +216,14 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
         stage.style.height = `${nextH}px`;
     }
 
+    function focusIframe() {
+        if (cleaned) return;
+        try { iframe.focus({ preventScroll: true }); } catch { /* ignore */ }
+        try {
+            iframe.contentWindow?.postMessage({ source: 'flashback', nonce, type: 'focus' }, iframeOrigin);
+        } catch { /* ignore */ }
+    }
+
     function revealStage() {
         if (revealed || cleaned) return;
         revealed = true;
@@ -222,9 +232,12 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             if (cleaned) return;
             veil.classList.add('is-ready');
             stage.classList.add('is-ready');
-            try { iframe.focus(); } catch { /* ignore */ }
+            focusIframe();
+            // Re-assert focus once opacity transition finishes in case browser deferred cross-origin focus
             settleTimer = setTimeout(() => {
-                if (!cleaned) stage.classList.add('is-settled');
+                if (cleaned) return;
+                stage.classList.add('is-settled');
+                if (shadow.activeElement !== iframe) focusIframe();
             }, 170);
         });
     }
