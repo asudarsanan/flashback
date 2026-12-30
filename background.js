@@ -102,16 +102,23 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             align-items: flex-start;
             padding-top: 13vh;
             box-sizing: border-box;
-            animation: fb-fade 0.14s ease-out;
+            opacity: 0;
+            transition: opacity 0.12s ease-out;
+        }
+        .veil.is-ready {
+            opacity: 1;
         }
         .stage {
             position: relative;
             width: 680px;
             max-width: calc(100vw - 32px);
-            height: 460px;
+            height: 448px;
             max-height: calc(100vh - 18vh);
             border-radius: ${isGlass ? '28px' : '18px'};
             overflow: hidden;
+            opacity: 0;
+            transform: scale(0.988) translateY(-4px);
+            will-change: transform, opacity;
             ${useGlassBackdrop
                 ? isGlass
                     ? `backdrop-filter: blur(26px) saturate(195%) brightness(${isLightScheme ? '1.12' : '1.08'}) contrast(1.06);
@@ -126,7 +133,14 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
                        0 14px 30px -10px rgba(0, 0, 0, ${isLightScheme ? '0.12' : '0.36'})`
                     : `0 30px 70px -12px rgba(0, 0, 0, 0.52),
                        0 12px 24px -8px rgba(0, 0, 0, 0.3)`};
-            transition: height 0.12s ease-out;
+        }
+        .stage.is-ready {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+            transition: opacity 0.12s ease-out, transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .stage.is-settled {
+            transition: height 0.1s ease-out;
         }
         /* Edge optical refraction layer mimicking curved Apple Liquid Glass bezel */
         ${isGlass ? `
@@ -189,9 +203,37 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     shadow.appendChild(veil);
 
     let cleaned = false;
+    let revealed = false;
+    let revealFallback = null;
+    let settleTimer = null;
+
+    function applyStageHeight(rawHeight) {
+        if (!Number.isFinite(rawHeight)) return;
+        const maxH = Math.max(200, Math.floor(window.innerHeight * 0.78));
+        const nextH = Math.min(maxH, Math.max(88, Math.ceil(rawHeight)));
+        stage.style.height = `${nextH}px`;
+    }
+
+    function revealStage() {
+        if (revealed || cleaned) return;
+        revealed = true;
+        if (revealFallback) { clearTimeout(revealFallback); revealFallback = null; }
+        requestAnimationFrame(() => {
+            if (cleaned) return;
+            veil.classList.add('is-ready');
+            stage.classList.add('is-ready');
+            try { iframe.focus(); } catch { /* ignore */ }
+            settleTimer = setTimeout(() => {
+                if (!cleaned) stage.classList.add('is-settled');
+            }, 170);
+        });
+    }
+
     function cleanup() {
         if (cleaned) return;
         cleaned = true;
+        if (revealFallback) { clearTimeout(revealFallback); revealFallback = null; }
+        if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
         window.removeEventListener('message', onMessage);
         window.removeEventListener('keydown', onKeyDown, true);
         host.remove();
@@ -206,10 +248,11 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
         if (!msg || msg.source !== 'flashback' || msg.nonce !== nonce) return;
         if (msg.type === 'close') {
             cleanup();
-        } else if (msg.type === 'resize' && Number.isFinite(msg.height)) {
-            const maxH = Math.max(200, Math.floor(window.innerHeight * 0.78));
-            const nextH = Math.min(maxH, Math.max(88, Math.ceil(msg.height)));
-            stage.style.height = `${nextH}px`;
+        } else if (msg.type === 'ready') {
+            applyStageHeight(msg.height);
+            revealStage();
+        } else if (msg.type === 'resize') {
+            applyStageHeight(msg.height);
         }
     }
 
@@ -230,9 +273,8 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     host.__flashbackCleanup = cleanup;
 
     document.documentElement.appendChild(host);
-    iframe.addEventListener('load', () => {
-        try { iframe.focus(); } catch { /* ignore */ }
-    });
+    // Safety fallback so the overlay can never stay hidden if ready message is delayed
+    revealFallback = setTimeout(revealStage, 250);
     return { action: 'opened' };
 }
 

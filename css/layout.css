@@ -96,6 +96,11 @@ body.mode-popup #flashback-container {
     box-shadow: none;
 }
 
+/* Outer .stage animates the overlay as a single sheet of glass (prevents double-animation jitter) */
+body.mode-overlay #flashback-container {
+    animation: none;
+}
+
 body.mode-standalone #flashback-container {
     max-width: 680px;
 }

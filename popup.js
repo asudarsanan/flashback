@@ -50,6 +50,7 @@ let savedQueryBeforeActions = '';
 // Live theme preview state
 let previewingTheme = false;
 let committedTheme = 'glass';
+let overlayInitialized = false;
 
 function notifyOverlay(type, payload = {}) {
     if (VIEW_MODE === 'overlay' && window.parent && window.parent !== window) {
@@ -69,9 +70,15 @@ function closePalette() {
     }
 }
 
+function measurePaletteHeight() {
+    if (!containerEl) return 0;
+    // offsetHeight is immune to CSS transform: scale(...) mid-animation
+    return Math.ceil(containerEl.offsetHeight);
+}
+
 function syncOverlayHeight() {
-    if (VIEW_MODE !== 'overlay' || !containerEl) return;
-    const height = Math.ceil(containerEl.getBoundingClientRect().height);
+    if (VIEW_MODE !== 'overlay' || !overlayInitialized || !containerEl) return;
+    const height = measurePaletteHeight();
     if (height > 0) notifyOverlay('resize', { height });
 }
 
@@ -914,6 +921,12 @@ async function init() {
 
     searchInput.focus({ preventScroll: true });
     await performSearch('');
+    overlayInitialized = true;
+    if (VIEW_MODE === 'overlay') {
+        requestAnimationFrame(() => {
+            notifyOverlay('ready', { height: measurePaletteHeight() });
+        });
+    }
 }
 
 document.addEventListener('DOMContentLoaded', init);
