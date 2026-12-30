@@ -32,7 +32,7 @@ export const PROVIDER_DEFAULTS = {
 };
 
 export const PROVIDER_LABELS = {
-    off: 'Off (rules only)',
+    off: 'Off (AI & /ai disabled)',
     builtin: 'Chrome Built-in AI (Gemini Nano)',
     ollama: 'Ollama (localhost)',
     'openai-compatible': 'OpenAI-compatible (LM Studio / llama.cpp)',

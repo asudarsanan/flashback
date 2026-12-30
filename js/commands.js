@@ -35,15 +35,16 @@ export function handleCalculator(expression) {
     };
 }
 
-export function getHelpCommands(filter = '') {
+export function getHelpCommands(filter = '', { aiEnabled = true } = {}) {
     const q = (filter || '').trim().toLowerCase();
     const list = COMMAND_DEFINITIONS.filter(
         (c) =>
-            !q ||
-            q === '/' ||
-            q === '/help' ||
-            c.command.includes(q) ||
-            c.description.toLowerCase().includes(q)
+            (aiEnabled || c.command !== '/ai') &&
+            (!q ||
+                q === '/' ||
+                q === '/help' ||
+                c.command.includes(q) ||
+                c.description.toLowerCase().includes(q))
     );
 
     const items = list.map((c) => ({
@@ -67,10 +68,12 @@ export function getHelpCommands(filter = '') {
     return items;
 }
 
-export function autocompleteCommand(rawQuery) {
+export function autocompleteCommand(rawQuery, { aiEnabled = true } = {}) {
     const q = (rawQuery || '').trim().toLowerCase();
     if (!q.startsWith('/') || q.includes(' ')) return null;
-    const match = COMMAND_DEFINITIONS.find((c) => c.command.startsWith(q) && c.command !== q);
+    const match = COMMAND_DEFINITIONS.find(
+        (c) => (aiEnabled || c.command !== '/ai') && c.command.startsWith(q) && c.command !== q
+    );
     if (!match) return null;
     return match.args ? `${match.command} ` : match.command;
 }

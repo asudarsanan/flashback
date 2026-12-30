@@ -111,14 +111,14 @@
 
         <section class="card">
             <h2>AI Tab Actions <span class="privacy-pill">Opt-in · Preview First</span></h2>
-            <p class="card-desc">Use <code>/ai &lt;instruction&gt;</code> to plan tab actions (group, close, mute, pin, save workspace) with preview-before-apply and automatic undo snapshots. API keys are stored strictly in local device storage (never synced or exported).</p>
+            <p class="card-desc">When turned <strong>Off</strong>, all AI features and the <code>/ai</code> command are completely disabled and hidden from command help. Pick a backend below to enable <code>/ai &lt;instruction&gt;</code> with preview-before-apply and undo snapshots.</p>
             <div class="row">
                 <div>
                     <div class="row-label">AI backend</div>
-                    <div class="row-sub">Simple commands always run instantly offline. Optional host permission is requested only for the backend you pick.</div>
+                    <div class="row-sub">Choose Off to completely disable AI and <code>/ai</code>. Optional host permission is requested only for the backend you pick.</div>
                 </div>
                 <select id="opt-ai-provider">
-                    <option value="off">Off (rules only)</option>
+                    <option value="off">Off (AI &amp; /ai disabled)</option>
                     <option value="builtin">Chrome Built-in AI (Gemini Nano)</option>
                     <option value="ollama">Ollama (localhost:11434)</option>
                     <option value="openai-compatible">OpenAI-compatible (LM Studio / llama.cpp)</option>

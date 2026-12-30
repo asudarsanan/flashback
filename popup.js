@@ -149,9 +149,10 @@ async function performSearch(query) {
     }
 
     // 0. Help / command palette filter
+    const aiEnabled = Boolean(settings?.ai?.provider && settings.ai.provider !== 'off');
     if (rawQuery === '/' || rawQuery === '/help') {
         setModePill('Commands');
-        showResults(getHelpCommands(rawQuery));
+        showResults(getHelpCommands(rawQuery, { aiEnabled }));
         return;
     }
 
@@ -313,8 +314,21 @@ async function performSearch(query) {
         return;
     }
 
-    // 4.5 AI / Natural-Language Tab Actions (deterministic fast-path + opt-in local LLM)
-    if (rawQuery.startsWith('/ai')) {
+    // 4.5 AI / Natural-Language Tab Actions (completely disabled when provider === 'off')
+    if (/^\/ai(?:\s|$)/i.test(rawQuery)) {
+        if (!aiEnabled) {
+            setModePill('AI Off');
+            showResults([
+                {
+                    title: 'AI features are disabled',
+                    url: '/ai is turned off. Enable an AI backend in Settings to use it.',
+                    source: 'command',
+                    isCommand: true,
+                    action: openSettingsPage,
+                },
+            ]);
+            return;
+        }
         setModePill('AI');
         const instruction = rawQuery.slice(3).trim();
         if (!instruction) {
@@ -362,25 +376,7 @@ async function performSearch(query) {
             return;
         }
 
-        const provider = settings?.ai?.provider || 'off';
-        if (provider === 'off') {
-            showResults([
-                {
-                    title: `No instant rule for "${instruction}"`,
-                    url: 'Try "close tab", "close other tabs", "group tabs by domain", "group <site> tabs as <name>", or "mute audible tabs"',
-                    source: 'ai',
-                    isCommand: true,
-                },
-                {
-                    title: 'Open AI Settings for fuzzy commands',
-                    url: 'Connect Gemini Nano, Ollama, Claude, Gemini, or Antigravity for natural-language tab planning',
-                    source: 'command',
-                    isCommand: true,
-                    action: openSettingsPage,
-                },
-            ]);
-            return;
-        }
+        const provider = settings.ai.provider;
 
         // Wait for explicit Enter before invoking the LLM (never call model on every keystroke)
         const providerLabel = provider === 'builtin' || provider === 'antigravity'
@@ -591,7 +587,7 @@ async function performSearch(query) {
     // 10. Partial "/" command filter
     if (rawQuery.startsWith('/')) {
         setModePill('Commands');
-        showResults(getHelpCommands(rawQuery));
+        showResults(getHelpCommands(rawQuery, { aiEnabled }));
         return;
     }
 
@@ -814,7 +810,8 @@ function handleKeyNavigation(e) {
             performSearch(searchInput.value);
             return;
         }
-        const completed = autocompleteCommand(searchInput.value);
+        const aiEnabled = Boolean(settings?.ai?.provider && settings.ai.provider !== 'off');
+        const completed = autocompleteCommand(searchInput.value, { aiEnabled });
         if (completed) {
             setInputAndRun(completed);
             return;
