@@ -28,6 +28,7 @@
 | `/audible` | Jump to or mute audible tabs |
 | `/groups` | Search and collapse/expand tab groups |
 | `/save <name>` / `/restore <name>` / `/workspaces` | Manage local tab workspaces |
+| `/ai <instruction>` | Plan safe tab actions (group, close, mute, pin) via instant rules or opt-in local AI (Gemini Nano / Ollama / LM Studio) |
 | `/recall <query>` | Search opt-in local full-text page recall |
 | `/theme [name]` | Live-preview and switch among 10 built-in themes or custom JSON |
 | `/settings` / `/shortcut` | Open Settings or browser shortcuts page |

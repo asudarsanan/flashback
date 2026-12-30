@@ -30,6 +30,11 @@ export const DEFAULT_SETTINGS = {
     onboarded: false,
     overlayEnabled: true,
     recallEnabled: false,
+    ai: {
+        provider: 'off', // 'off' | 'builtin' | 'ollama' | 'openai-compatible'
+        endpoint: 'http://127.0.0.1:11434',
+        model: 'qwen2.5:3b',
+    },
 };
 
 const memorySync = new Map();
@@ -123,6 +128,14 @@ export function mergeSettings(raw = {}) {
         ? Math.min(3650, Math.max(1, raw.historyDays))
         : DEFAULT_SETTINGS.historyDays;
 
+    const validAiProviders = new Set(['off', 'builtin', 'ollama', 'openai-compatible']);
+    const rawAi = raw.ai && typeof raw.ai === 'object' ? raw.ai : {};
+    const ai = {
+        provider: validAiProviders.has(rawAi.provider) ? rawAi.provider : DEFAULT_SETTINGS.ai.provider,
+        endpoint: typeof rawAi.endpoint === 'string' && rawAi.endpoint.trim() ? rawAi.endpoint.trim() : DEFAULT_SETTINGS.ai.endpoint,
+        model: typeof rawAi.model === 'string' && rawAi.model.trim() ? rawAi.model.trim() : DEFAULT_SETTINGS.ai.model,
+    };
+
     return {
         theme: typeof raw.theme === 'string' && raw.theme.trim() ? raw.theme.trim() : DEFAULT_SETTINGS.theme,
         customTheme: raw.customTheme && typeof raw.customTheme === 'object' ? raw.customTheme : null,
@@ -135,6 +148,7 @@ export function mergeSettings(raw = {}) {
         onboarded: Boolean(raw.onboarded),
         overlayEnabled: raw.overlayEnabled !== false,
         recallEnabled: Boolean(raw.recallEnabled),
+        ai,
     };
 }
 
@@ -167,6 +181,10 @@ export async function saveSettings(partial) {
         sources: {
             ...current.sources,
             ...(partial.sources || {}),
+        },
+        ai: {
+            ...current.ai,
+            ...(partial.ai || {}),
         },
     });
     await storageSet('sync', { settings: merged });

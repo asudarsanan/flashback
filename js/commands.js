@@ -3,6 +3,7 @@
 import { evaluateExpression } from './calc.js';
 
 export const COMMAND_DEFINITIONS = [
+    { command: '/ai', description: 'Plan safe tab actions (group, close, mute, pin) via rules or local LLM', args: '<instruction>' },
     { command: '/tabs', description: 'Search open tabs only', args: '<query>' },
     { command: '/bookmarks', description: 'Search within your bookmarks', args: '<query>' },
     { command: '/closed', description: 'List and restore recently closed tabs', args: '<query>' },
