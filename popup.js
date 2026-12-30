@@ -829,6 +829,11 @@ async function init() {
     document.body.classList.remove('mode-popup', 'mode-overlay', 'mode-standalone');
     document.body.classList.add(`mode-${VIEW_MODE}`);
 
+    // Self-heal if an older build left Chrome's toolbar action popup stuck on
+    if (VIEW_MODE === 'popup' && api?.action?.setPopup) {
+        api.action.setPopup({ popup: '' });
+    }
+
     settings = await loadSettings();
     committedTheme = settings.theme || 'glass';
     applyTheme(document.documentElement, committedTheme, settings.customTheme);

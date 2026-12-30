@@ -152,40 +152,46 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop) {
     return { action: 'opened' };
 }
 
-async function openFallbackPopup() {
-    if (!api?.action) return;
+async function clearStuckPopup() {
+    if (!api?.action?.setPopup) return;
     try {
-        if (typeof api.action.openPopup === 'function') {
-            await callApi(api.action.setPopup.bind(api.action), { popup: 'popup.html?mode=popup' });
-            await callApi(api.action.openPopup.bind(api.action));
-            // Reset so the next click on a normal page uses onClicked for the overlay
-            setTimeout(() => {
-                api.action.setPopup({ popup: '' });
-            }, 300);
-            return;
-        }
-    } catch {
-        try {
-            await callApi(api.action.setPopup.bind(api.action), { popup: '' });
-        } catch { /* ignore */ }
-    }
+        await callApi(api.action.setPopup.bind(api.action), { popup: '' });
+    } catch { /* ignore */ }
+}
 
-    if (api.windows?.create) {
-        await callApi(api.windows.create.bind(api.windows), {
-            url: api.runtime.getURL('popup.html?mode=standalone'),
-            type: 'popup',
-            width: 700,
-            height: 520,
-            focused: true,
-        });
-    }
+async function openFallbackWindow() {
+    await clearStuckPopup();
+    if (!api?.windows?.create) return;
+
+    const width = 700;
+    const height = 500;
+    let createOpts = {
+        url: api.runtime.getURL('popup.html?mode=standalone'),
+        type: 'popup',
+        width,
+        height,
+        focused: true,
+    };
+
+    try {
+        if (api.windows.getLastFocused) {
+            const win = await callApi(api.windows.getLastFocused.bind(api.windows));
+            if (win && Number.isFinite(win.left) && Number.isFinite(win.top) && Number.isFinite(win.width) && Number.isFinite(win.height)) {
+                createOpts.left = Math.max(0, Math.round(win.left + (win.width - width) / 2));
+                createOpts.top = Math.max(0, Math.round(win.top + Math.min(140, (win.height - height) / 3)));
+            }
+        }
+    } catch { /* fall back to browser default window position */ }
+
+    await callApi(api.windows.create.bind(api.windows), createOpts);
 }
 
 async function handleActionClick(tab) {
+    await clearStuckPopup();
     const settings = await loadSettings();
 
     if (!settings.overlayEnabled || !tab?.id || isRestrictedUrl(tab.url) || !api?.scripting?.executeScript) {
-        await openFallbackPopup();
+        await openFallbackWindow();
         return;
     }
 
@@ -198,8 +204,9 @@ async function handleActionClick(tab) {
             func: injectOrToggleOverlay,
             args: [iframeUrl, nonce, useGlassBackdrop],
         });
-    } catch {
-        await openFallbackPopup();
+    } catch (err) {
+        console.warn('[Flashback] Overlay injection failed, opening centered window:', err);
+        await openFallbackWindow();
     }
 }
 
@@ -231,8 +238,18 @@ async function handleTabUpdated(tabId, changeInfo, tab) {
     }
 }
 
+// Always clear any previously persisted action popup so onClicked keeps firing
+clearStuckPopup();
+
+if (api?.runtime?.onStartup) {
+    api.runtime.onStartup.addListener(() => {
+        clearStuckPopup();
+    });
+}
+
 if (api?.runtime?.onInstalled) {
     api.runtime.onInstalled.addListener(async (details) => {
+        await clearStuckPopup();
         if (details.reason === 'install') {
             const settings = await loadSettings();
             if (!settings.onboarded && api.tabs?.create) {

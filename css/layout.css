@@ -42,7 +42,7 @@ body.mode-standalone {
 
 body.mode-standalone #flashback-overlay {
     height: 100%;
-    padding-top: 8vh;
+    padding: 16px;
 }
 
 @keyframes flashback-glass-in {
