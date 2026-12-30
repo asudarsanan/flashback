@@ -141,7 +141,7 @@
 
     --item-border-bottom: 1px dashed rgba(0, 255, 0, 0.2);
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #00ff00;
     --item-hover-color: #000000;
     --item-hover-shadow: none;
@@ -184,8 +184,8 @@
     --scrollbar-thumb: #45475a;
     --item-border-bottom: 1px solid #313244;
     --item-radius: 0;
-    --item-inline-margin: 0;
-    --item-hover-bg: #313244;
+    --item-inline-margin: 0px;
+    --item-hover-bg: #3e4058;
     --item-hover-color: #cdd6f4;
     --item-hover-shadow: none;
     --glass-sheen: none;
@@ -223,7 +223,7 @@
     --scrollbar-thumb: #6272a4;
     --item-border-bottom: 1px solid #44475a;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #44475a;
     --item-hover-color: #f8f8f2;
     --item-hover-shadow: none;
@@ -263,7 +263,7 @@
     --scrollbar-thumb-radius: 0;
     --item-border-bottom: 1px solid #1a2f33;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #1a2f33;
     --item-hover-color: #58d624;
     --item-hover-shadow: none;
@@ -302,7 +302,7 @@
     --scrollbar-thumb: #4c566a;
     --item-border-bottom: 1px solid #3b4252;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #88c0d0;
     --item-hover-color: #2e3440;
     --item-hover-shadow: none;
@@ -342,7 +342,7 @@
     --scrollbar-thumb-radius: 2px;
     --item-border-bottom: 1px solid #3c3836;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #fe8019;
     --item-hover-color: #282828;
     --item-hover-shadow: none;
@@ -381,7 +381,7 @@
     --scrollbar-thumb: #414868;
     --item-border-bottom: 1px solid #292e42;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #7aa2f7;
     --item-hover-color: #1a1b26;
     --item-hover-shadow: none;
@@ -421,7 +421,7 @@
     --scrollbar-thumb-radius: 3px;
     --item-border-bottom: 1px solid #073642;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #2aa198;
     --item-hover-color: #002b36;
     --item-hover-shadow: none;
@@ -461,7 +461,7 @@
     --scrollbar-thumb-radius: 8px;
     --item-border-bottom: 1px solid #26233a;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #c4a7e7;
     --item-hover-color: #191724;
     --item-hover-shadow: none;

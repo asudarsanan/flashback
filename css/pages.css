@@ -242,11 +242,25 @@ input[type="checkbox"] {
     font-size: 13px;
 }
 
-.cheat-item code {
+.cheat-item > code:first-child {
     display: block;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 600;
     margin-bottom: 3px;
+}
+
+.cheat-item code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.1));
+}
+
+.cheat-item > code:first-child {
+    background: none;
+    padding: 0;
+    font-size: 13px;
 }
 
 .status-banner {

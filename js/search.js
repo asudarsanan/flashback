@@ -525,19 +525,19 @@ export async function searchUnified(textQuery, filterDomain = null, settings = {
         }
     };
 
-    for (const t of tabs) insert(t, q ? 42 : 30);
+    for (const t of tabs) insert(t, q ? 75 : 80);
     for (const b of bookmarks) {
         const openMatch = openByNorm.get(normalizeUrl(b.url));
         if (openMatch) {
-            insert({ ...b, isTab: true, id: openMatch.id, windowId: openMatch.windowId, favIconUrl: openMatch.favIconUrl }, 35);
+            insert({ ...b, isTab: true, id: openMatch.id, windowId: openMatch.windowId, favIconUrl: openMatch.favIconUrl }, 70);
         } else {
-            insert(b, q ? 20 : 12);
+            insert(b, q ? 22 : 12);
         }
     }
     for (const h of history) {
         const openMatch = openByNorm.get(normalizeUrl(h.url));
         if (openMatch) {
-            insert({ ...h, isTab: true, id: openMatch.id, windowId: openMatch.windowId, favIconUrl: openMatch.favIconUrl }, 18);
+            insert({ ...h, isTab: true, id: openMatch.id, windowId: openMatch.windowId, favIconUrl: openMatch.favIconUrl }, 65);
         } else {
             insert(h, 0);
         }

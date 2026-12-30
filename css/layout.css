@@ -273,6 +273,14 @@ body.mode-standalone #flashback-container {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.flashback-result-time {
+    font-size: 11px;
+    color: var(--url-color);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .flashback-badge {
@@ -306,6 +314,8 @@ body.mode-standalone #flashback-container {
 .flashback-result-item:hover .flashback-result-title,
 .flashback-result-item.selected .flashback-result-url,
 .flashback-result-item:hover .flashback-result-url,
+.flashback-result-item.selected .flashback-result-time,
+.flashback-result-item:hover .flashback-result-time,
 .flashback-result-item.selected .flashback-result-snippet,
 .flashback-result-item:hover .flashback-result-snippet {
     color: inherit;

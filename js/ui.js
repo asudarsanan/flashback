@@ -84,13 +84,21 @@ export function renderResults(results, resultsList, activateCallback, updateSele
             urlText.className = 'flashback-result-url';
             if (item.action || item.isCommand || item.isCalc || item.isTabGroup || item.isClosedWindow || item.isWorkspace) {
                 urlText.textContent = item.url || '';
+                meta.appendChild(urlText);
             } else if (item.lastVisitTime && !item.isTab && !item.snippet) {
+                urlText.textContent = formatDisplayUrl(item.url, 32);
+                meta.appendChild(urlText);
                 const rel = formatRelativeTime(item.lastVisitTime);
-                urlText.textContent = rel ? `${formatDisplayUrl(item.url, 32)} · ${rel}` : formatDisplayUrl(item.url, 40);
+                if (rel) {
+                    const timeEl = document.createElement('span');
+                    timeEl.className = 'flashback-result-time';
+                    timeEl.textContent = `· ${rel}`;
+                    meta.appendChild(timeEl);
+                }
             } else {
                 urlText.textContent = formatDisplayUrl(item.url, 42);
+                meta.appendChild(urlText);
             }
-            meta.appendChild(urlText);
 
             const sourceKey = item.isTab ? 'tab' : item.source;
             if (sourceKey && SOURCE_LABELS[sourceKey] && sourceKey !== 'command') {
