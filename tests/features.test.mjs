@@ -2,6 +2,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBangUrl, matchBang, listBangResults } from '../js/bangs.js';
 import { handleCalculator, getHelpCommands, autocompleteCommand } from '../js/commands.js';
+import { getActionsForItem } from '../js/actions.js';
 import { sanitizeCustomTheme, getAvailableThemes } from '../js/theme.js';
 import {
     loadSettings,
@@ -52,6 +53,16 @@ describe('commands', () => {
         assert.equal(autocompleteCommand('/dup'), '/dupes');
         assert.equal(autocompleteCommand('/bo'), '/bookmarks ');
         assert.equal(autocompleteCommand('plain'), null);
+    });
+
+    it('attaches single-key shortcuts matching visible Quick Action hints', () => {
+        const tabActions = getActionsForItem({ id: 1, windowId: 1, title: 'Docs', url: 'https://example.com', isTab: true });
+        assert.equal(tabActions.find((a) => a.id === 'toggle-pin')?.shortcut, 'p');
+        assert.equal(tabActions.find((a) => a.id === 'toggle-mute')?.shortcut, 'm');
+        assert.equal(tabActions.find((a) => a.id === 'close-tab')?.shortcut, 'w');
+        assert.equal(tabActions.find((a) => a.id === 'copy-url')?.shortcut, 'c');
+        assert.equal(tabActions.find((a) => a.id === 'copy-md')?.shortcut, 'k');
+        assert.equal(tabActions.find((a) => a.id === 'open-incognito')?.shortcut, 'i');
     });
 });
 

@@ -589,11 +589,16 @@ function renderAiPlanPreview(plan, liveTabs) {
         const desc = describeAction(action, liveTabs);
         items.push({
             title: desc.title,
-            url: desc.subtitle,
+            url: `${desc.subtitle ? `${desc.subtitle} · ` : ''}Enter to run this action only`,
             source: 'ai',
             isCommand: true,
             danger: desc.danger,
-            action: applyAll,
+            action: async () => {
+                const outcome = await executeActionPlan([action], liveTabs);
+                const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
+                showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
+                setInputAndRun('/tabs');
+            },
         });
     }
 
@@ -782,6 +787,17 @@ function handleKeyNavigation(e) {
         const prev = selectedIndex > 0 ? selectedIndex - 1 : currentResults.length - 1;
         updateSelection(prev);
         return;
+    }
+
+    // Single-key shortcuts inside Quick Actions menu (when filter box is empty)
+    if (actionsMode && searchInput.value === '' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const keyLower = e.key.toLowerCase();
+        const match = currentResults.find((a) => a.shortcut === keyLower && typeof a.run === 'function');
+        if (match) {
+            e.preventDefault();
+            match.run();
+            return;
+        }
     }
 
     if (e.key === 'Enter') {
