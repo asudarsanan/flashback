@@ -13,7 +13,7 @@ const api = getApi();
 // Uses a closed Shadow DOM for the real Liquid Glass backdrop blur and loads the
 // palette UI inside an isolated extension-origin iframe so host pages can never
 // read history, tabs, bookmarks, or keystrokes.
-function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop) {
+function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     const HOST_ID = 'flashback-overlay-host';
     const existing = document.getElementById(HOST_ID);
     const isLightScheme = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
@@ -46,7 +46,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop) {
         .veil {
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, ${isLightScheme ? '0.18' : '0.32'});
+            background: rgba(0, 0, 0, ${isLightScheme ? '0.08' : '0.18'});
             display: flex;
             justify-content: center;
             align-items: flex-start;
@@ -60,18 +60,52 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop) {
             max-width: calc(100vw - 32px);
             height: 460px;
             max-height: calc(100vh - 18vh);
-            border-radius: 22px;
+            border-radius: ${isGlass ? '28px' : '18px'};
             overflow: hidden;
             ${useGlassBackdrop
-                ? `backdrop-filter: blur(48px) saturate(185%) brightness(${isLightScheme ? '1.04' : '1.08'});
-                   -webkit-backdrop-filter: blur(48px) saturate(185%) brightness(${isLightScheme ? '1.04' : '1.08'});`
+                ? isGlass
+                    ? `backdrop-filter: blur(26px) saturate(195%) brightness(${isLightScheme ? '1.12' : '1.08'}) contrast(1.06);
+                       -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(${isLightScheme ? '1.12' : '1.08'}) contrast(1.06);`
+                    : `backdrop-filter: blur(36px) saturate(165%) brightness(1.04);
+                       -webkit-backdrop-filter: blur(36px) saturate(165%) brightness(1.04);`
                 : ''}
             box-shadow:
-                0 30px 70px -12px rgba(0, 0, 0, 0.52),
-                0 12px 24px -8px rgba(0, 0, 0, 0.3);
+                ${isGlass
+                    ? `0 0 0 0.5px rgba(255, 255, 255, ${isLightScheme ? '0.78' : '0.32'}),
+                       0 34px 80px -16px rgba(0, 0, 0, ${isLightScheme ? '0.26' : '0.58'}),
+                       0 14px 30px -10px rgba(0, 0, 0, ${isLightScheme ? '0.12' : '0.36'})`
+                    : `0 30px 70px -12px rgba(0, 0, 0, 0.52),
+                       0 12px 24px -8px rgba(0, 0, 0, 0.3)`};
             transition: height 0.12s ease-out;
         }
+        /* Edge optical refraction layer mimicking curved Apple Liquid Glass bezel */
+        ${isGlass ? `
+        .stage::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            z-index: 2;
+            padding: 1.5px;
+            background: linear-gradient(
+                140deg,
+                rgba(255, 255, 255, ${isLightScheme ? '0.96' : '0.68'}) 0%,
+                rgba(195, 232, 255, ${isLightScheme ? '0.55' : '0.28'}) 18%,
+                rgba(255, 255, 255, 0.04) 44%,
+                rgba(255, 255, 255, 0.04) 60%,
+                rgba(255, 210, 235, ${isLightScheme ? '0.45' : '0.20'}) 82%,
+                rgba(255, 255, 255, ${isLightScheme ? '0.88' : '0.52'}) 100%
+            );
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+        }
+        ` : ''}
         iframe {
+            position: relative;
+            z-index: 1;
             width: 100%;
             height: 100%;
             border: 0;
@@ -199,10 +233,11 @@ async function handleActionClick(tab) {
         const iframeUrl = api.runtime.getURL('popup.html');
         const nonce = generateNonce();
         const useGlassBackdrop = true; // Blur host page subtly behind glass and translucent dev themes
+        const isGlass = settings.theme === 'glass';
         await callApi(api.scripting.executeScript.bind(api.scripting), {
             target: { tabId: tab.id },
             func: injectOrToggleOverlay,
-            args: [iframeUrl, nonce, useGlassBackdrop],
+            args: [iframeUrl, nonce, useGlassBackdrop, isGlass],
         });
     } catch (err) {
         console.warn('[Flashback] Overlay injection failed, opening centered window:', err);

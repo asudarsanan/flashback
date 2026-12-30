@@ -2,133 +2,149 @@
 
 :root,
 [data-theme="glass"] {
-    /* --- Default Theme: Liquid Glass (Dark, Spotlight-grade frosted glass) --- */
+    /* --- Default Theme: Literal Apple Liquid Glass (Dark) --- */
     --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 
-    --bg-overlay: rgba(24, 25, 30, 0.56);
-    --bg-backdrop-filter: blur(56px) saturate(210%) brightness(1.06);
-    --bg-webkit-backdrop-filter: blur(56px) saturate(210%) brightness(1.06);
+    /* Ultra-clear optical translucency so live page light & color blend straight through */
+    --bg-overlay: rgba(20, 22, 28, 0.24);
+    --bg-backdrop-filter: blur(26px) saturate(195%) brightness(1.08) contrast(1.06);
+    --bg-webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.08) contrast(1.06);
     --popup-bg: #17181c;
 
-    --container-radius: 22px;
-    --container-border: 1px solid rgba(255, 255, 255, 0.18);
+    --container-radius: 28px;
+    --container-border: 1px solid rgba(255, 255, 255, 0.24);
     --container-shadow:
-        0 0 0 0.5px rgba(255, 255, 255, 0.28) inset,
-        0 1.5px 0 rgba(255, 255, 255, 0.24) inset,
-        0 -1px 0 rgba(0, 0, 0, 0.35) inset,
-        0 34px 72px -14px rgba(0, 0, 0, 0.62),
-        0 14px 30px -10px rgba(0, 0, 0, 0.4);
+        /* Top-left crisp optical edge catch */
+        0 1.2px 0.5px rgba(255, 255, 255, 0.48) inset,
+        /* Subtle prismatic dispersion (cyan top-left, warm rose bottom-right) */
+        1.5px 1.5px 4px rgba(170, 225, 255, 0.14) inset,
+        -1.5px -1.5px 4px rgba(255, 195, 230, 0.10) inset,
+        /* Bottom concave scoop bounce light */
+        0 -1.2px 0.5px rgba(255, 255, 255, 0.22) inset,
+        /* Outer hairline + floating depth */
+        0 0 0 0.5px rgba(0, 0, 0, 0.35),
+        0 30px 70px -16px rgba(0, 0, 0, 0.55);
 
-    /* Optical refraction sheen bending light across curved frosted glass */
+    /* Interactive pointer-tracked specular light + curved lens caustic */
     --glass-sheen:
-        radial-gradient(125% 85% at 14% -20%, rgba(255, 255, 255, 0.28), transparent 52%),
-        radial-gradient(90% 65% at 96% 4%, rgba(120, 185, 255, 0.16), transparent 52%),
-        radial-gradient(85% 60% at 10% 108%, rgba(255, 255, 255, 0.06), transparent 55%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 28%, rgba(0, 0, 0, 0.14) 100%);
+        radial-gradient(420px circle at var(--lx, 28%) var(--ly, 12%), rgba(255, 255, 255, 0.18), transparent 58%),
+        radial-gradient(120% 80% at 12% -22%, rgba(255, 255, 255, 0.24), transparent 50%),
+        radial-gradient(95% 65% at 96% 110%, rgba(160, 215, 255, 0.14), transparent 54%),
+        linear-gradient(165deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 35%, rgba(0, 0, 0, 0.08) 100%);
 
-    --glass-shine: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.10) 47%, rgba(255, 255, 255, 0.24) 50%, rgba(255, 255, 255, 0.10) 53%, transparent 64%);
-    --glass-shine-opacity: 0.6;
-    --glass-rim: linear-gradient(90deg, transparent 6%, rgba(255, 255, 255, 0.55) 35%, rgba(255, 255, 255, 0.72) 50%, rgba(255, 255, 255, 0.35) 65%, transparent 94%);
+    --glass-shine: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.08) 47%, rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.08) 53%, transparent 62%);
+    --glass-shine-opacity: 0.45;
+    --glass-rim: linear-gradient(90deg, transparent 4%, rgba(255, 255, 255, 0.85) 28%, rgba(210, 240, 255, 0.72) 50%, rgba(255, 255, 255, 0.38) 74%, transparent 96%);
 
-    --focus-glow: 0 0 0 1px rgba(10, 132, 255, 0.32), 0 0 42px -6px rgba(10, 132, 255, 0.25);
+    --focus-glow: 0 0 0 0.5px rgba(255, 255, 255, 0.32);
 
-    --input-color: rgba(255, 255, 255, 0.96);
-    --input-placeholder: rgba(255, 255, 255, 0.44);
-    --input-font-weight: 350;
-    --input-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-    --input-caret: #409cff;
+    --input-color: rgba(255, 255, 255, 0.98);
+    --input-placeholder: rgba(255, 255, 255, 0.58);
+    --input-font-weight: 400;
+    --input-text-shadow: 0 1px 8px rgba(0, 0, 0, 0.38);
+    --input-caret: #64b5ff;
 
-    --separator-color: rgba(255, 255, 255, 0.10);
+    --separator-color: rgba(255, 255, 255, 0.16);
 
-    --scrollbar-width: 7px;
+    --scrollbar-width: 6px;
     --scrollbar-track: transparent;
-    --scrollbar-thumb: rgba(255, 255, 255, 0.24);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.32);
     --scrollbar-thumb-radius: 999px;
 
     --item-border-bottom: none;
-    --item-radius: 12px;
-    --item-inline-margin: 8px;
+    --item-radius: 14px;
+    --item-inline-margin: 10px;
     --item-hover-scale: 1;
-    --item-hover-bg: linear-gradient(180deg, rgba(24, 140, 255, 0.95), rgba(0, 112, 240, 0.92));
+    /* Luminous translucent liquid-lens selection pill */
+    --item-hover-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14));
     --item-hover-color: #ffffff;
     --item-hover-shadow:
-        0 6px 18px -4px rgba(0, 102, 235, 0.48),
-        0 1px 0 rgba(255, 255, 255, 0.38) inset,
-        0 -1px 0 rgba(0, 0, 0, 0.12) inset;
+        0 1px 0.5px rgba(255, 255, 255, 0.55) inset,
+        0 -0.8px 0 rgba(255, 255, 255, 0.18) inset,
+        0 6px 20px -4px rgba(0, 0, 0, 0.28);
 
-    --title-color: rgba(255, 255, 255, 0.95);
-    --title-weight: 460;
+    --title-color: rgba(255, 255, 255, 0.96);
+    --title-weight: 500;
+    --item-text-shadow: 0 1px 6px rgba(0, 0, 0, 0.34);
 
-    --url-color: rgba(255, 255, 255, 0.58);
-    --url-hover-color: rgba(255, 255, 255, 0.94);
+    --url-color: rgba(255, 255, 255, 0.72);
+    --url-hover-color: rgba(255, 255, 255, 0.96);
 
-    --badge-bg: rgba(255, 255, 255, 0.13);
-    --badge-color: rgba(255, 255, 255, 0.86);
-    --tab-badge-bg: rgba(52, 211, 153, 0.22);
-    --tab-badge-color: #6ee7b7;
-    --danger-color: #ff6b6b;
-    --footer-color: rgba(255, 255, 255, 0.56);
-    --toast-bg: linear-gradient(180deg, #1a8cff, #006ee6);
+    --badge-bg: rgba(255, 255, 255, 0.16);
+    --badge-color: rgba(255, 255, 255, 0.94);
+    --badge-border: 0.5px solid rgba(255, 255, 255, 0.30);
+    --tab-badge-bg: rgba(52, 211, 153, 0.26);
+    --tab-badge-color: #a7f3d0;
+    --danger-color: #ff8585;
+    --footer-color: rgba(255, 255, 255, 0.72);
+    --toast-bg: rgba(255, 255, 255, 0.26);
     --toast-color: #ffffff;
 
     --scanline-display: none;
-    --no-results-color: rgba(255, 255, 255, 0.54);
+    --no-results-color: rgba(255, 255, 255, 0.72);
 }
 
-/* --- Liquid Glass (Light, crisp frosted crystal adapting to system appearance) --- */
+/* --- Literal Apple Liquid Glass (Light) --- */
 @media (prefers-color-scheme: light) {
     :root:not([data-theme]),
     [data-theme="glass"] {
-        --bg-overlay: rgba(248, 249, 253, 0.64);
-        --bg-backdrop-filter: blur(56px) saturate(200%) brightness(1.04);
-        --bg-webkit-backdrop-filter: blur(56px) saturate(200%) brightness(1.04);
-        --popup-bg: #f3f4f8;
+        --bg-overlay: rgba(255, 255, 255, 0.28);
+        --bg-backdrop-filter: blur(26px) saturate(195%) brightness(1.12) contrast(1.06);
+        --bg-webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.12) contrast(1.06);
+        --popup-bg: #eef0f6;
 
-        --container-border: 1px solid rgba(255, 255, 255, 0.82);
+        --container-border: 1px solid rgba(255, 255, 255, 0.85);
         --container-shadow:
+            0 1.5px 0.5px rgba(255, 255, 255, 0.98) inset,
+            1.5px 1.5px 4px rgba(175, 225, 255, 0.30) inset,
+            -1.5px -1.5px 4px rgba(255, 200, 232, 0.22) inset,
+            0 -1.2px 0.5px rgba(255, 255, 255, 0.65) inset,
             0 0 0 0.5px rgba(0, 0, 0, 0.08),
-            0 1.5px 0 rgba(255, 255, 255, 0.96) inset,
-            0 -1px 0 rgba(0, 0, 0, 0.06) inset,
-            0 32px 68px -12px rgba(15, 23, 42, 0.26),
-            0 12px 26px -8px rgba(15, 23, 42, 0.14);
+            0 28px 66px -14px rgba(15, 23, 42, 0.24);
 
         --glass-sheen:
-            radial-gradient(125% 85% at 12% -18%, rgba(255, 255, 255, 0.85), transparent 52%),
-            radial-gradient(95% 70% at 96% 8%, rgba(165, 205, 255, 0.34), transparent 54%),
-            linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 32%, rgba(15, 23, 42, 0.04) 100%);
+            radial-gradient(420px circle at var(--lx, 28%) var(--ly, 12%), rgba(255, 255, 255, 0.52), transparent 58%),
+            radial-gradient(120% 80% at 12% -22%, rgba(255, 255, 255, 0.68), transparent 52%),
+            radial-gradient(95% 65% at 96% 110%, rgba(165, 215, 255, 0.28), transparent 54%),
+            linear-gradient(165deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.06) 40%, rgba(255, 255, 255, 0.16) 100%);
 
-        --glass-shine: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.28) 47%, rgba(255, 255, 255, 0.65) 50%, rgba(255, 255, 255, 0.28) 53%, transparent 64%);
-        --glass-shine-opacity: 0.72;
-        --glass-rim: linear-gradient(90deg, transparent 5%, rgba(255, 255, 255, 0.95) 50%, transparent 95%);
+        --glass-shine: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.24) 47%, rgba(255, 255, 255, 0.58) 50%, rgba(255, 255, 255, 0.24) 53%, transparent 62%);
+        --glass-shine-opacity: 0.62;
+        --glass-rim: linear-gradient(90deg, transparent 4%, rgba(255, 255, 255, 0.98) 32%, rgba(220, 242, 255, 0.90) 50%, rgba(255, 255, 255, 0.85) 72%, transparent 96%);
 
-        --focus-glow: 0 0 0 1px rgba(10, 132, 255, 0.28), 0 0 40px -8px rgba(10, 132, 255, 0.24);
+        --focus-glow: 0 0 0 0.5px rgba(255, 255, 255, 0.85);
 
-        --input-color: rgba(15, 23, 42, 0.92);
-        --input-placeholder: rgba(15, 23, 42, 0.42);
-        --input-text-shadow: none;
+        --input-color: rgba(15, 23, 42, 0.94);
+        --input-placeholder: rgba(15, 23, 42, 0.52);
+        --input-text-shadow: 0 1px 10px rgba(255, 255, 255, 0.65);
         --input-caret: #007aff;
 
-        --separator-color: rgba(15, 23, 42, 0.10);
-        --scrollbar-thumb: rgba(15, 23, 42, 0.22);
+        --separator-color: rgba(15, 23, 42, 0.12);
+        --scrollbar-thumb: rgba(15, 23, 42, 0.24);
 
-        --item-hover-bg: linear-gradient(180deg, rgba(16, 132, 255, 0.96), rgba(0, 108, 238, 0.95));
-        --item-hover-color: #ffffff;
+        --item-hover-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.44));
+        --item-hover-color: #0f172a;
         --item-hover-shadow:
-            0 6px 16px -4px rgba(0, 102, 235, 0.42),
-            0 1px 0 rgba(255, 255, 255, 0.36) inset;
+            0 1.2px 0.5px rgba(255, 255, 255, 0.96) inset,
+            0 -0.8px 0 rgba(255, 255, 255, 0.45) inset,
+            0 6px 18px -6px rgba(15, 23, 42, 0.18);
 
-        --title-color: rgba(15, 23, 42, 0.92);
-        --url-color: rgba(15, 23, 42, 0.56);
-        --url-hover-color: rgba(255, 255, 255, 0.94);
+        --title-color: rgba(15, 23, 42, 0.94);
+        --item-text-shadow: 0 1px 8px rgba(255, 255, 255, 0.55);
+        --url-color: rgba(15, 23, 42, 0.64);
+        --url-hover-color: rgba(15, 23, 42, 0.88);
 
-        --badge-bg: rgba(15, 23, 42, 0.08);
-        --badge-color: rgba(15, 23, 42, 0.72);
-        --tab-badge-bg: rgba(5, 150, 105, 0.14);
-        --tab-badge-color: #047857;
+        --badge-bg: rgba(255, 255, 255, 0.42);
+        --badge-color: rgba(15, 23, 42, 0.82);
+        --badge-border: 0.5px solid rgba(255, 255, 255, 0.75);
+        --tab-badge-bg: rgba(16, 185, 129, 0.22);
+        --tab-badge-color: #065f46;
         --danger-color: #dc2626;
-        --footer-color: rgba(15, 23, 42, 0.54);
+        --footer-color: rgba(15, 23, 42, 0.64);
+        --toast-bg: rgba(255, 255, 255, 0.72);
+        --toast-color: #0f172a;
 
-        --no-results-color: rgba(15, 23, 42, 0.48);
+        --no-results-color: rgba(15, 23, 42, 0.56);
     }
 }
 

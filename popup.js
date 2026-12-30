@@ -852,6 +852,17 @@ async function init() {
 
     searchInput.addEventListener('keydown', handleKeyNavigation);
 
+    // Track pointer position softly for Apple Liquid Glass specular light refraction
+    if (containerEl && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        containerEl.addEventListener('pointermove', (e) => {
+            const rect = containerEl.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                containerEl.style.setProperty('--lx', `${((e.clientX - rect.left) / rect.width) * 100}%`);
+                containerEl.style.setProperty('--ly', `${((e.clientY - rect.top) / rect.height) * 100}%`);
+            }
+        }, { passive: true });
+    }
+
     if (typeof ResizeObserver !== 'undefined' && containerEl) {
         const ro = new ResizeObserver(syncOverlayHeight);
         ro.observe(containerEl);
