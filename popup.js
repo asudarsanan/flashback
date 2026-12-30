@@ -912,7 +912,7 @@ async function init() {
         ro.observe(containerEl);
     }
 
-    searchInput.focus();
+    searchInput.focus({ preventScroll: true });
     await performSearch('');
 }
 

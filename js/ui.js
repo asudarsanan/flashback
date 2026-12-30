@@ -38,7 +38,10 @@ export function renderResults(results, resultsList, activateCallback, updateSele
             swatch.style.background = item.swatchColor;
             li.appendChild(swatch);
         } else if (typeof item.url === 'string' && /^https?:\/\//.test(item.url) && mode !== 'actions') {
-            const src = item.favIconUrl || getFaviconUrl(item.url);
+            // Avoid mixed-content warnings from insecure http:// favIconUrl values (e.g. localhost dev servers)
+            const rawFav = typeof item.favIconUrl === 'string' ? item.favIconUrl : '';
+            const safeFav = /^(?:https:|data:|chrome-extension:|moz-extension:)/i.test(rawFav) ? rawFav : null;
+            const src = safeFav || getFaviconUrl(item.url);
             if (src) {
                 const favicon = document.createElement('img');
                 favicon.className = 'flashback-result-favicon';
