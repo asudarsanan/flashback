@@ -6,7 +6,7 @@
 
 ## What's New in v2.0.0
 
-- **Real Floating Glass Overlay:** Uses on-demand `activeTab` + `scripting` to render a real page-blur backdrop inside a closed Shadow DOM, with the palette isolated in an extension-origin iframe so websites can never inspect your history, tabs, or keystrokes. Restricted pages (`chrome://`, `about:`, Web Store) automatically fall back to the popup.
+- **Real Floating Glass Overlay:** Uses on-demand `activeTab` + `scripting` to render a real page-blur backdrop inside a closed Shadow DOM, with the palette isolated in an extension-origin iframe so websites can never inspect your history, tabs, or keystrokes. Restricted pages (`chrome://`, `about:`, Web Store) automatically fall back to a centered popup window.
 - **Unified, Typo-Tolerant Search:** Searches open tabs, bookmarks, full browsing history (beyond 30 days / 2k items), and recently closed tabs in one blended ranking with Damerau-Levenshtein typo tolerance (`githbu` → `GitHub`) and on-device frecency learning.
 - **Safe Calculator & Converters (`=`):** Zero-`eval` recursive-descent math parser, plus unit conversions (`= 24px to rem`, `= 100f to c`), duration sums (`= 2h 30m in min`), Unix timestamps (`= now`), and hex/rgb color swatches (`= #0a84ff`).
 - **Quick Actions Menu (`Tab`):** Copy URL, copy Markdown link, open in incognito, pin/unpin, mute/unmute, close tab, bookmark, or remove from history.

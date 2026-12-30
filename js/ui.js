@@ -28,6 +28,9 @@ export function renderResults(results, resultsList, activateCallback, updateSele
 
     results.forEach((item, index) => {
         const li = document.createElement('li');
+        li.id = `flashback-opt-${index}`;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
         li.dataset.index = String(index);
         li.className = 'flashback-result-item';
         if (item.danger) li.classList.add('danger');
@@ -125,14 +128,23 @@ export function renderResults(results, resultsList, activateCallback, updateSele
     });
 }
 
-export function updateSelectionDOM(index, resultsList) {
+export function updateSelectionDOM(index, resultsList, inputEl = null) {
     const previous = resultsList.querySelector('.selected');
-    if (previous) previous.classList.remove('selected');
+    if (previous) {
+        previous.classList.remove('selected');
+        previous.setAttribute('aria-selected', 'false');
+    }
 
     if (index >= 0 && resultsList.children[index]) {
         const curr = resultsList.children[index];
         curr.classList.add('selected');
+        curr.setAttribute('aria-selected', 'true');
         curr.scrollIntoView({ block: 'nearest' });
+        if (inputEl && curr.id) {
+            inputEl.setAttribute('aria-activedescendant', curr.id);
+        }
+    } else if (inputEl) {
+        inputEl.removeAttribute('aria-activedescendant');
     }
 }
 

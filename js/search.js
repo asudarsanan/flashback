@@ -149,16 +149,20 @@ export function scoreMatch(rawQuery, title, url) {
 
 let historyCache = null;
 let historyCacheTimestamp = 0;
+let historyCachePromise = null;
 let bookmarksCache = null;
 let bookmarksCacheTimestamp = 0;
+let bookmarksCachePromise = null;
 const HISTORY_CACHE_TTL_MS = 30000;
 const BOOKMARKS_CACHE_TTL_MS = 30000;
 
 export function invalidateHistoryCache() {
     historyCache = null;
     historyCacheTimestamp = 0;
+    historyCachePromise = null;
     bookmarksCache = null;
     bookmarksCacheTimestamp = 0;
+    bookmarksCachePromise = null;
 }
 
 async function getWarmHistory(historyDays = 365) {
@@ -168,15 +172,23 @@ async function getWarmHistory(historyDays = 365) {
     if (historyCache && now - historyCacheTimestamp < HISTORY_CACHE_TTL_MS) {
         return historyCache;
     }
+    if (historyCachePromise) return historyCachePromise;
+
     const startTime = now - historyDays * 24 * 60 * 60 * 1000;
-    const items = await callApi(api.history.search.bind(api.history), {
+    historyCachePromise = callApi(api.history.search.bind(api.history), {
         text: '',
         maxResults: 1500,
         startTime,
-    });
-    historyCache = Array.isArray(items) ? items : [];
-    historyCacheTimestamp = now;
-    return historyCache;
+    })
+        .then((items) => {
+            historyCache = Array.isArray(items) ? items : [];
+            historyCacheTimestamp = Date.now();
+            return historyCache;
+        })
+        .finally(() => {
+            historyCachePromise = null;
+        });
+    return historyCachePromise;
 }
 
 async function getWarmBookmarks() {
@@ -186,10 +198,18 @@ async function getWarmBookmarks() {
     if (bookmarksCache && now - bookmarksCacheTimestamp < BOOKMARKS_CACHE_TTL_MS) {
         return bookmarksCache;
     }
-    const tree = await callApi(api.bookmarks.getTree.bind(api.bookmarks));
-    bookmarksCache = flattenBookmarks(tree);
-    bookmarksCacheTimestamp = now;
-    return bookmarksCache;
+    if (bookmarksCachePromise) return bookmarksCachePromise;
+
+    bookmarksCachePromise = callApi(api.bookmarks.getTree.bind(api.bookmarks))
+        .then((tree) => {
+            bookmarksCache = flattenBookmarks(tree);
+            bookmarksCacheTimestamp = Date.now();
+            return bookmarksCache;
+        })
+        .finally(() => {
+            bookmarksCachePromise = null;
+        });
+    return bookmarksCachePromise;
 }
 
 /**

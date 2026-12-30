@@ -9,6 +9,7 @@
         "storage",
         "history",
         "tabs",
+        "tabGroups",
         "sessions",
         "bookmarks",
         "favicon"

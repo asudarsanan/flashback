@@ -59,6 +59,17 @@ if (allPermissions.includes('<all_urls>')) {
 if (manifest.content_scripts && manifest.content_scripts.length > 0) {
   errors.push('Unexpected static content_scripts; use on-demand activeTab + scripting');
 }
+if (!(manifest.permissions || []).includes('tabGroups')) {
+  errors.push('Missing required "tabGroups" permission in manifest.json');
+}
+for (const iconGroup of [manifest.icons, manifest.action?.default_icon]) {
+  if (!iconGroup || typeof iconGroup !== 'object') continue;
+  for (const [size, rel] of Object.entries(iconGroup)) {
+    if (!fs.existsSync(path.join(ROOT, rel))) {
+      errors.push(`Missing manifest icon (${size}px): ${rel}`);
+    }
+  }
+}
 if (Array.isArray(manifest.web_accessible_resources)) {
   for (const war of manifest.web_accessible_resources) {
     if (war.use_dynamic_url) {

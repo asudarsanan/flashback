@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     DEFAULT_WORKFLOWS,
     sanitizeTrigger,
+    makeUniqueTrigger,
     sanitizeStep,
     sanitizeWorkflow,
     sanitizeWorkflowList,
@@ -94,13 +95,73 @@ describe('workflow planner', () => {
         assert.deepEqual(expand.actions[0].groupIds, [20]);
     });
 
-    it('plans Focus Mode with meeting audio exemption, domain grouping, and distraction close', () => {
+    it('plans Focus Mode with meeting audio exemption, closes distractions BEFORE grouping', () => {
         const focus = planWorkflow(DEFAULT_WORKFLOWS.find((w) => w.id === 'focus-mode'), MOCK_TABS, MOCK_GROUPS);
         const mute = focus.actions.find((a) => a.type === 'mute_tabs');
         assert.deepEqual(mute?.tabIds, [4]); // Meet tab #7 exempted!
         const close = focus.actions.find((a) => a.type === 'close_tabs');
         assert.deepEqual(close?.tabIds, [4, 5]);
         assert.ok(focus.actions.some((a) => a.type === 'group_tabs'));
+        // Closed tab #4 must NOT be grouped after close_matching runs first
+        const groupTabs = focus.actions.filter((a) => a.type === 'group_tabs').flatMap((a) => a.tabIds);
+        assert.ok(!groupTabs.includes(4));
+    });
+
+    it('covers close_left, unmute_all, pin_matching, unpin_all, move_matching, empty guards, and missing tabGroups', async () => {
+        assert.equal(makeUniqueTrigger('focus', DEFAULT_WORKFLOWS), 'focus2');
+        assert.equal(makeUniqueTrigger('focus', [...DEFAULT_WORKFLOWS, { trigger: 'focus2' }]), 'focus3');
+
+        // Empty filter guards skip instead of matching every tab
+        const emptyGuards = planWorkflow(
+            sanitizeWorkflow({
+                name: 'Empty',
+                steps: [
+                    { type: 'pin_matching', domains: [], keywords: [] },
+                    { type: 'move_matching_to_window', domains: [], keywords: [] },
+                    { type: 'group_matching', domains: [], keywords: [], title: 'All' },
+                ],
+            }),
+            MOCK_TABS,
+            MOCK_GROUPS
+        );
+        assert.equal(emptyGuards.actions.length, 0);
+        assert.equal(emptyGuards.warnings.length, 3);
+
+        // close_left, unmute_all, pin_matching, unpin_all, move_matching_to_window
+        const mutedTabs = MOCK_TABS.map((t) => (t.id === 4 ? { ...t, mutedInfo: { muted: true } } : t));
+        const multi = planWorkflow(
+            sanitizeWorkflow({
+                name: 'Multi',
+                steps: [
+                    { type: 'close_left', protectPinned: true },
+                    { type: 'unmute_all', scope: 'current_window' },
+                    { type: 'pin_matching', domains: ['reddit.com'], scope: 'current_window' },
+                    { type: 'unpin_all', scope: 'current_window' },
+                    { type: 'move_matching_to_window', keywords: ['mdn'], scope: 'current_window' },
+                ],
+            }),
+            mutedTabs,
+            MOCK_GROUPS
+        );
+        assert.ok(multi.warnings.some((w) => w.includes('Protected 1')));
+        assert.ok(multi.actions.some((a) => a.type === 'unmute_tabs' && a.tabIds[0] === 4));
+        assert.ok(multi.actions.some((a) => a.type === 'pin_tabs' && a.tabIds[0] === 5));
+        assert.ok(multi.actions.some((a) => a.type === 'unpin_tabs' && a.tabIds[0] === 1));
+        assert.ok(multi.actions.some((a) => a.type === 'move_to_window' && a.tabIds[0] === 3));
+
+        // Non-http close omits "(saves undo snapshot)" label
+        const nonHttpDesc = describeAction({ type: 'close_tabs', tabIds: [99] }, [{ id: 99, url: 'chrome://settings' }]);
+        assert.ok(!nonHttpDesc.title.includes('undo snapshot'));
+
+        // Missing tabGroups reports unavailability cleanly
+        const prevChrome = globalThis.chrome;
+        globalThis.chrome = { runtime: {} };
+        try {
+            const res = await executeWorkflowPlan([{ type: 'collapse_groups', groupIds: [10] }], MOCK_TABS, 'Collapse');
+            assert.ok(res.summary.includes('unavailable'));
+        } finally {
+            globalThis.chrome = prevChrome;
+        }
     });
 
     it('plans Close Right, Close Others, End of Day, and custom keyword groups', () => {

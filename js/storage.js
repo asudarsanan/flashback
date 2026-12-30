@@ -12,6 +12,52 @@ export const DEFAULT_BANGS = [
     { prefix: 'w', name: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Special:Search?search=%s' },
 ];
 
+export const ALLOWED_CSS_VARS = new Set([
+    '--font-family',
+    '--bg-overlay',
+    '--container-radius',
+    '--container-border',
+    '--container-shadow',
+    '--glass-sheen',
+    '--glass-shine',
+    '--glass-shine-opacity',
+    '--glass-rim',
+    '--focus-glow',
+    '--input-color',
+    '--input-placeholder',
+    '--input-font-weight',
+    '--input-text-shadow',
+    '--input-caret',
+    '--separator-color',
+    '--scrollbar-width',
+    '--scrollbar-track',
+    '--scrollbar-thumb',
+    '--scrollbar-thumb-radius',
+    '--item-border-bottom',
+    '--item-radius',
+    '--item-inline-margin',
+    '--item-hover-scale',
+    '--item-hover-bg',
+    '--item-hover-color',
+    '--item-hover-shadow',
+    '--title-color',
+    '--title-weight',
+    '--url-color',
+    '--url-hover-color',
+    '--tab-badge-color',
+    '--tab-badge-bg',
+    '--badge-bg',
+    '--badge-color',
+    '--badge-border',
+    '--danger-color',
+    '--footer-color',
+    '--toast-bg',
+    '--toast-color',
+    '--item-text-shadow',
+    '--scanline-display',
+    '--no-results-color',
+]);
+
 export const DEFAULT_SETTINGS = {
     theme: 'glass',
     customTheme: null,
@@ -30,7 +76,6 @@ export const DEFAULT_SETTINGS = {
     onboarded: false,
     overlayEnabled: true,
     recallEnabled: false,
-    workflows: null, // null -> use DEFAULT_WORKFLOWS from js/workflows.js
 };
 
 const memorySync = new Map();
@@ -124,13 +169,11 @@ export function mergeSettings(raw = {}) {
         ? Math.min(3650, Math.max(1, raw.historyDays))
         : DEFAULT_SETTINGS.historyDays;
 
-    const workflows = Array.isArray(raw.workflows) ? raw.workflows : null;
-
     let customTheme = null;
     if (raw.customTheme && typeof raw.customTheme === 'object' && raw.customTheme.variables && typeof raw.customTheme.variables === 'object') {
         const cleanVars = {};
         for (const [k, v] of Object.entries(raw.customTheme.variables)) {
-            if (!k.startsWith('--') || typeof v !== 'string') continue;
+            if (!ALLOWED_CSS_VARS.has(k) || typeof v !== 'string') continue;
             const trimmed = v.trim();
             if (!trimmed || /[;{}<>]/.test(trimmed) || /url\s*\(|expression\s*\(|@import/i.test(trimmed)) continue;
             cleanVars[k] = trimmed;
@@ -157,13 +200,17 @@ export function mergeSettings(raw = {}) {
         onboarded: Boolean(raw.onboarded),
         overlayEnabled: raw.overlayEnabled !== false,
         recallEnabled: Boolean(raw.recallEnabled),
-        workflows,
     };
 }
 
+const WORKFLOWS_STORAGE_KEY = 'workflows';
+
 export async function loadSettings() {
-    const data = await storageGet('sync', ['settings']);
-    let settings = data.settings;
+    const [syncData, localData] = await Promise.all([
+        storageGet('sync', ['settings']),
+        storageGet('local', [WORKFLOWS_STORAGE_KEY]),
+    ]);
+    let settings = syncData.settings;
 
     // One-time migration from legacy v1 localStorage theme
     if (!settings && typeof globalThis.localStorage !== 'undefined') {
@@ -179,52 +226,88 @@ export async function loadSettings() {
         }
     }
 
-    return mergeSettings(settings || {});
+    // One-time migration of workflows from storage.sync (8KB limit) to storage.local
+    let workflows = Array.isArray(localData[WORKFLOWS_STORAGE_KEY]) ? localData[WORKFLOWS_STORAGE_KEY] : null;
+    if (!workflows && Array.isArray(settings?.workflows)) {
+        workflows = settings.workflows;
+        await storageSet('local', { [WORKFLOWS_STORAGE_KEY]: workflows });
+        const cleanedSync = mergeSettings(settings);
+        await storageSet('sync', { settings: cleanedSync });
+    }
+
+    return { ...mergeSettings(settings || {}), workflows };
 }
 
 export async function saveSettings(partial) {
     const current = await loadSettings();
+    let nextWorkflows = current.workflows;
+    if ('workflows' in partial) {
+        nextWorkflows = Array.isArray(partial.workflows) ? partial.workflows : null;
+        await storageSet('local', { [WORKFLOWS_STORAGE_KEY]: nextWorkflows });
+    }
+
+    const { workflows: _ignored, ...syncPartial } = partial || {};
     const merged = mergeSettings({
         ...current,
-        ...partial,
+        ...syncPartial,
         sources: {
             ...current.sources,
-            ...(partial.sources || {}),
+            ...(syncPartial.sources || {}),
         },
     });
     await storageSet('sync', { settings: merged });
-    return merged;
+    return { ...merged, workflows: nextWorkflows };
 }
 
 export async function exportAllSettings() {
     const settings = await loadSettings();
-    const localData = await storageGet('local', ['workspaces', 'frecency']);
+    const localData = await storageGet('local', ['workspaces', 'frecency', WORKFLOWS_STORAGE_KEY]);
+    const { workflows: _wf, ...syncSettings } = settings;
     return {
         version: 2,
         exportedAt: new Date().toISOString(),
-        settings,
-        workspaces: localData.workspaces || [],
-        frecency: localData.frecency || {},
+        settings: syncSettings,
+        workflows: Array.isArray(localData[WORKFLOWS_STORAGE_KEY]) ? localData[WORKFLOWS_STORAGE_KEY] : null,
+        workspaces: Array.isArray(localData.workspaces) ? localData.workspaces : [],
+        frecency: localData.frecency && typeof localData.frecency === 'object' ? localData.frecency : {},
     };
 }
 
 export async function importAllSettings(payload) {
-    if (!payload || typeof payload !== 'object') {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('Invalid backup file');
     }
-    const nextSettings = mergeSettings(payload.settings || payload);
-    await storageSet('sync', { settings: nextSettings });
+
+    const hasFullSettings = Boolean(payload.settings && typeof payload.settings === 'object')
+        || 'theme' in payload || 'bangs' in payload || 'sources' in payload;
     const localUpdates = {};
-    if (Array.isArray(payload.workspaces)) {
-        localUpdates.workspaces = payload.workspaces;
+
+    if (Array.isArray(payload.workflows)) {
+        localUpdates[WORKFLOWS_STORAGE_KEY] = payload.workflows;
+    } else if (Array.isArray(payload.settings?.workflows)) {
+        localUpdates[WORKFLOWS_STORAGE_KEY] = payload.settings.workflows;
     }
-    if (payload.frecency && typeof payload.frecency === 'object') {
+
+    if (Array.isArray(payload.workspaces)) {
+        localUpdates.workspaces = payload.workspaces.filter(
+            (w) => w && typeof w === 'object' && typeof w.name === 'string' && Array.isArray(w.tabs)
+        );
+    }
+
+    if (payload.frecency && typeof payload.frecency === 'object' && !Array.isArray(payload.frecency)) {
         localUpdates.frecency = payload.frecency;
     }
+
     if (Object.keys(localUpdates).length > 0) {
         await storageSet('local', localUpdates);
     }
-    return nextSettings;
+
+    if (hasFullSettings) {
+        const nextSettings = mergeSettings(payload.settings || payload);
+        await storageSet('sync', { settings: nextSettings });
+    }
+
+    return await loadSettings();
 }
 
 export function resetMemoryStorageForTests() {

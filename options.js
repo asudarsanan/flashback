@@ -30,6 +30,7 @@ import {
     sanitizeWorkflow,
     sanitizeWorkflowList,
     sanitizeTrigger,
+    makeUniqueTrigger,
     planWorkflow,
     describeAction,
     formatWorkflowMeta,
@@ -229,10 +230,17 @@ function renderWorkflows() {
         toggle.type = 'checkbox';
         toggle.checked = wf.enabled !== false;
         toggle.title = 'Enable or disable action';
+        toggle.setAttribute('aria-label', `Enable ${wf.name}`);
         toggle.addEventListener('change', async () => {
-            const next = list.map((w) => (w.id === wf.id ? { ...w, enabled: toggle.checked } : w));
-            settings = await saveSettings({ workflows: next });
-            toast(`${wf.name} ${toggle.checked ? 'enabled' : 'disabled'}`);
+            try {
+                const current = getEffectiveWorkflows(settings);
+                const next = current.map((w) => (w.id === wf.id ? { ...w, enabled: toggle.checked } : w));
+                settings = await saveSettings({ workflows: next });
+                toast(`${wf.name} ${toggle.checked ? 'enabled' : 'disabled'}`);
+            } catch (err) {
+                toggle.checked = !toggle.checked;
+                toast(`Could not save: ${err.message}`);
+            }
         });
 
         const info = document.createElement('div');
@@ -268,16 +276,21 @@ function renderWorkflows() {
         dupBtn.className = 'btn';
         dupBtn.textContent = 'Duplicate';
         dupBtn.addEventListener('click', async () => {
-            const copy = sanitizeWorkflow({
-                ...structuredClone(wf),
-                id: `${wf.id}-${Date.now().toString(36)}`,
-                name: `${wf.name} Copy`,
-                trigger: wf.trigger ? `${wf.trigger}2` : '',
-            });
-            if (!copy) return;
-            settings = await saveSettings({ workflows: [...list, copy] });
-            renderWorkflows();
-            toast(`Duplicated "${wf.name}"`);
+            try {
+                const current = getEffectiveWorkflows(settings);
+                const copy = sanitizeWorkflow({
+                    ...structuredClone(wf),
+                    id: `${wf.id}-${Date.now().toString(36)}`,
+                    name: `${wf.name} Copy`,
+                    trigger: wf.trigger ? makeUniqueTrigger(wf.trigger, current) : '',
+                });
+                if (!copy) return;
+                settings = await saveSettings({ workflows: [...current, copy] });
+                renderWorkflows();
+                toast(`Duplicated "${wf.name}"`);
+            } catch (err) {
+                toast(`Could not duplicate: ${err.message}`);
+            }
         });
 
         const delBtn = document.createElement('button');
@@ -285,11 +298,16 @@ function renderWorkflows() {
         delBtn.className = 'btn btn-danger';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', async () => {
-            const next = list.filter((w) => w.id !== wf.id);
-            settings = await saveSettings({ workflows: next });
-            if (editingWorkflowId === wf.id) closeWorkflowEditor();
-            renderWorkflows();
-            toast(`Deleted "${wf.name}"`);
+            try {
+                const current = getEffectiveWorkflows(settings);
+                const next = current.filter((w) => w.id !== wf.id);
+                settings = await saveSettings({ workflows: next });
+                if (editingWorkflowId === wf.id) closeWorkflowEditor();
+                renderWorkflows();
+                toast(`Deleted "${wf.name}"`);
+            } catch (err) {
+                toast(`Could not delete: ${err.message}`);
+            }
         });
 
         actions.appendChild(editBtn);
@@ -381,6 +399,8 @@ function renderEditorSteps() {
         upBtn.type = 'button';
         upBtn.className = 'btn';
         upBtn.textContent = '↑';
+        upBtn.setAttribute('aria-label', `Move step ${idx + 1} up`);
+        upBtn.title = 'Move step up';
         upBtn.disabled = idx === 0;
         upBtn.addEventListener('click', () => {
             [editingSteps[idx - 1], editingSteps[idx]] = [editingSteps[idx], editingSteps[idx - 1]];
@@ -391,6 +411,8 @@ function renderEditorSteps() {
         downBtn.type = 'button';
         downBtn.className = 'btn';
         downBtn.textContent = '↓';
+        downBtn.setAttribute('aria-label', `Move step ${idx + 1} down`);
+        downBtn.title = 'Move step down';
         downBtn.disabled = idx === editingSteps.length - 1;
         downBtn.addEventListener('click', () => {
             [editingSteps[idx], editingSteps[idx + 1]] = [editingSteps[idx + 1], editingSteps[idx]];
@@ -564,7 +586,14 @@ async function runDryRunPreview() {
     const rawTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
     const extPrefix = api?.runtime?.getURL ? api.runtime.getURL('') : '';
     const liveTabs = (rawTabs || []).filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix));
-    const liveGroups = api?.tabGroups?.query ? (await callApi(api.tabGroups.query.bind(api.tabGroups), {})) || [] : [];
+    let liveGroups = [];
+    if (api?.tabGroups?.query) {
+        try {
+            liveGroups = (await callApi(api.tabGroups.query.bind(api.tabGroups), {})) || [];
+        } catch {
+            liveGroups = [];
+        }
+    }
     const plan = planWorkflow(draft, liveTabs, liveGroups);
 
     wfPreviewBox.textContent = '';
@@ -718,20 +747,35 @@ async function init() {
             toast('Enter an action name and at least one valid step');
             return;
         }
-        const list = getEffectiveWorkflows(settings);
-        const idx = list.findIndex((w) => w.id === editingWorkflowId);
-        const next = idx >= 0 ? list.map((w, i) => (i === idx ? draft : w)) : [...list, draft];
-        settings = await saveSettings({ workflows: next });
-        closeWorkflowEditor();
-        renderWorkflows();
-        toast(`Saved "${draft.name}"`);
+        try {
+            const list = getEffectiveWorkflows(settings);
+            const collision = draft.trigger
+                ? list.find((w) => w.id !== editingWorkflowId && (w.trigger || '').toLowerCase() === draft.trigger.toLowerCase())
+                : null;
+            if (collision) {
+                toast(`Trigger "/${draft.trigger}" is already used by "${collision.name}"`);
+                return;
+            }
+            const idx = list.findIndex((w) => w.id === editingWorkflowId);
+            const next = idx >= 0 ? list.map((w, i) => (i === idx ? draft : w)) : [...list, draft];
+            settings = await saveSettings({ workflows: next });
+            closeWorkflowEditor();
+            renderWorkflows();
+            toast(`Saved "${draft.name}"`);
+        } catch (err) {
+            toast(`Could not save: ${err.message}`);
+        }
     });
 
     resetWorkflowsBtn.addEventListener('click', async () => {
-        settings = await saveSettings({ workflows: structuredClone(DEFAULT_WORKFLOWS) });
-        closeWorkflowEditor();
-        renderWorkflows();
-        toast('Restored default actions');
+        try {
+            settings = await saveSettings({ workflows: structuredClone(DEFAULT_WORKFLOWS) });
+            closeWorkflowEditor();
+            renderWorkflows();
+            toast('Restored default actions');
+        } catch (err) {
+            toast(`Could not reset: ${err.message}`);
+        }
     });
 
     exportWorkflowsBtn.addEventListener('click', () => {
@@ -740,7 +784,9 @@ async function init() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `flashback-actions-${new Date().toISOString().slice(0, 10)}.json`;
+        const d = new Date();
+        const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        a.download = `flashback-actions-${stamp}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         toast('Exported actions JSON');
@@ -751,14 +797,16 @@ async function init() {
         const file = importWorkflowsFile.files?.[0];
         if (!file) return;
         try {
-            const parsed = JSON.parse(await file.text());
+            const text = await file.text();
+            if (text.length > 512 * 1024) throw new Error('File too large (max 512 KB)');
+            const parsed = JSON.parse(text);
             const rawArr = Array.isArray(parsed) ? parsed : parsed?.workflows;
             if (!Array.isArray(rawArr)) throw new Error('Expected a JSON array or { workflows: [...] }');
             const clean = sanitizeWorkflowList(rawArr);
             settings = await saveSettings({ workflows: clean });
             closeWorkflowEditor();
             renderWorkflows();
-            toast(`Imported ${clean.length} action${clean.length === 1 ? '' : 's'}`);
+            toast(`Imported ${clean.length} action${clean.length === 1 ? '' : 's'} (replaced previous list)`);
         } catch (err) {
             toast(`Import failed: ${err.message}`);
         } finally {
@@ -808,7 +856,9 @@ async function init() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `flashback-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        const d = new Date();
+        const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        a.download = `flashback-backup-${stamp}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         toast('Exported JSON backup');

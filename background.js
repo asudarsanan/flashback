@@ -29,14 +29,22 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
 
     // Detect host page background luminance so Liquid Glass adapts to the actual page behind it
     function parseRgbLuminance(colorStr) {
-        const m = String(colorStr || '').match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i);
-        if (!m) return null;
-        const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1;
-        if (!(alpha > 0.05)) return null;
-        const r = parseFloat(m[1]) / 255;
-        const g = parseFloat(m[2]) / 255;
-        const b = parseFloat(m[3]) / 255;
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const s = String(colorStr || '');
+        const m = s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i);
+        if (m) {
+            const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1;
+            if (!(alpha > 0.05)) return null;
+            const r = parseFloat(m[1]) / 255;
+            const g = parseFloat(m[2]) / 255;
+            const b = parseFloat(m[3]) / 255;
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        const ok = s.match(/oklch\(\s*([\d.]+)(%?)/i);
+        if (ok) {
+            const l = parseFloat(ok[1]);
+            return ok[2] === '%' ? l / 100 : l;
+        }
+        return null;
     }
 
     function detectBackdropTone() {
@@ -177,10 +185,6 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             color-scheme: ${iframeColorScheme};
             display: block;
         }
-        @keyframes fb-fade {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
         @media (prefers-reduced-motion: reduce) {
             .veil, .stage { animation: none; transition: none; }
         }
@@ -193,8 +197,9 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     stage.className = 'stage';
 
     const iframeOrigin = new URL(iframeUrl).origin;
+    const parentOrigin = window.location.origin;
     const iframe = document.createElement('iframe');
-    iframe.src = `${iframeUrl}?mode=overlay&nonce=${encodeURIComponent(nonce)}&cs=${encodeURIComponent(iframeColorScheme)}&tone=${encodeURIComponent(glassTone)}`;
+    iframe.src = `${iframeUrl}?mode=overlay&nonce=${encodeURIComponent(nonce)}&cs=${encodeURIComponent(iframeColorScheme)}&tone=${encodeURIComponent(glassTone)}&po=${encodeURIComponent(parentOrigin)}`;
     iframe.setAttribute('allow', 'clipboard-write');
     iframe.setAttribute('tabindex', '-1');
     iframe.setAttribute('title', 'Flashback Search');
@@ -257,6 +262,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
 
     function onMessage(event) {
         if (event.source !== iframe.contentWindow) return;
+        if (event.origin !== iframeOrigin) return;
         const msg = event.data;
         if (!msg || msg.source !== 'flashback' || msg.nonce !== nonce) return;
         if (msg.type === 'close') {

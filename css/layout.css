@@ -58,8 +58,8 @@ body.mode-standalone #flashback-overlay {
 }
 
 @keyframes flashback-liquid-shine {
-    0% { background-position: -60% 0; }
-    100% { background-position: 160% 0; }
+    0% { transform: translateX(-55%); }
+    100% { transform: translateX(55%); }
 }
 
 #flashback-container {
@@ -109,17 +109,24 @@ body.mode-standalone #flashback-container {
     box-shadow: var(--container-shadow), var(--focus-glow, none);
 }
 
+/* GPU-composited specular sweep scoped strictly to Liquid Glass */
 #flashback-container::before {
     content: "";
     position: absolute;
     inset: 0;
     background-image: var(--glass-shine, none);
-    background-size: 220% 100%;
     opacity: var(--glass-shine-opacity, 0.7);
     mix-blend-mode: overlay;
-    animation: flashback-liquid-shine 10s ease-in-out infinite alternate;
     pointer-events: none;
     z-index: 3;
+    display: none;
+}
+
+:root[data-theme="glass"] #flashback-container::before,
+:root:not([data-theme]) #flashback-container::before {
+    display: block;
+    will-change: transform;
+    animation: flashback-liquid-shine 10s ease-in-out infinite alternate;
 }
 
 #flashback-container::after {

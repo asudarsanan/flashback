@@ -28,13 +28,21 @@ import {
     formatWorkflowMeta,
 } from './js/workflows.js';
 import { handleCalculator, getHelpCommands, autocompleteCommand } from './js/commands.js';
-import { getActionsForItem } from './js/actions.js';
+import { getActionsForItem, copyText } from './js/actions.js';
 import { renderResults, updateSelectionDOM, showToast } from './js/ui.js';
 
 const api = getApi();
 const params = new URLSearchParams(window.location.search);
 const VIEW_MODE = params.get('mode') || 'popup'; // 'overlay' | 'popup' | 'standalone'
 const OVERLAY_NONCE = params.get('nonce') || '';
+const PARENT_ORIGIN = (() => {
+    const raw = params.get('po') || '';
+    if (raw && /^https?:\/\//i.test(raw)) return raw;
+    try {
+        if (document.referrer) return new URL(document.referrer).origin;
+    } catch { /* ignore */ }
+    return '*';
+})();
 
 const searchInput = document.getElementById('flashback-input');
 const resultsList = document.getElementById('flashback-results');
@@ -59,10 +67,11 @@ let savedQueryBeforeActions = '';
 let previewingTheme = false;
 let committedTheme = 'glass';
 let overlayInitialized = false;
+let isActivating = false;
 
 function notifyOverlay(type, payload = {}) {
     if (VIEW_MODE === 'overlay' && window.parent && window.parent !== window) {
-        window.parent.postMessage({ source: 'flashback', nonce: OVERLAY_NONCE, type, ...payload }, '*');
+        window.parent.postMessage({ source: 'flashback', nonce: OVERLAY_NONCE, type, ...payload }, PARENT_ORIGIN);
     }
 }
 
@@ -98,7 +107,7 @@ function showResults(results, { mode = 'results' } = {}) {
     currentResults = results || [];
     renderResults(currentResults, resultsList, activateResult, updateSelection, { mode });
     selectedIndex = currentResults.length > 0 ? 0 : -1;
-    updateSelectionDOM(selectedIndex, resultsList);
+    updateSelectionDOM(selectedIndex, resultsList, searchInput);
     if (countEl) {
         countEl.textContent = currentResults.length > 0 ? `${currentResults.length}` : '';
     }
@@ -124,7 +133,7 @@ function revertThemePreview() {
 
 function updateSelection(index) {
     selectedIndex = index;
-    updateSelectionDOM(selectedIndex, resultsList);
+    updateSelectionDOM(selectedIndex, resultsList, searchInput);
     const item = currentResults[index];
     if (!actionsMode && item?.previewTheme) {
         previewTheme(item.previewTheme);
@@ -171,7 +180,7 @@ async function performSearch(query) {
                 ...calcItem,
                 action: async () => {
                     if (calcItem.ok && calcItem.copyValue) {
-                        const copied = await safeCopyText(calcItem.copyValue);
+                        const copied = await copyText(calcItem.copyValue);
                         showToast(toastEl, copied ? `Copied ${calcItem.copyValue}` : 'Copy failed — select and press Ctrl+C');
                         if (copied) setTimeout(closePalette, 350);
                     }
@@ -688,7 +697,7 @@ async function renderWorkflowPreview(workflow, myRequestId) {
                     const outcome = await executeWorkflowPlan([action], liveTabs, workflow.name);
                     const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
                     showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
-                    setInputAndRun('/tabs');
+                    await renderWorkflowPreview(workflow, ++requestId);
                 } catch (err) {
                     showToast(toastEl, err?.message || 'Step failed');
                 }
@@ -748,50 +757,29 @@ function exitActionsMode({ restoreInput = true } = {}) {
     }
 }
 
-async function safeCopyText(text) {
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch { /* fall back to execCommand below */ }
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;left:-9999px;opacity:0;';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
-    } catch {
-        return false;
-    }
-}
-
 async function activateResult(item, modifiers = {}) {
-    if (!item) return;
-
-    // Action menu execution
-    if (actionsMode && typeof item.run === 'function') {
-        await item.run();
-        return;
-    }
-
-    // Command autocomplete insert
-    if (item.insertText) {
-        setInputAndRun(item.insertText);
-        return;
-    }
-
-    // Workspace or custom command
-    if (item.action) {
-        await item.action({ newWindow: Boolean(modifiers.ctrlOrMeta) });
-        return;
-    }
+    if (!item || isActivating) return;
+    isActivating = true;
 
     try {
+        // Action menu execution
+        if (actionsMode && typeof item.run === 'function') {
+            await item.run();
+            return;
+        }
+
+        // Command autocomplete insert
+        if (item.insertText) {
+            setInputAndRun(item.insertText);
+            return;
+        }
+
+        // Workspace or custom command
+        if (item.action) {
+            await item.action({ newWindow: Boolean(modifiers.ctrlOrMeta) });
+            return;
+        }
+
         // Closed tab / window restore
         if (item.isClosedTab && item.sessionId && api?.sessions?.restore) {
             await callApi(api.sessions.restore.bind(api.sessions), item.sessionId);
@@ -801,7 +789,7 @@ async function activateResult(item, modifiers = {}) {
 
         // Shift+Enter / Shift+Click copies URL directly
         if (modifiers.shift && isSafeNavigableUrl(item.url)) {
-            const copied = await safeCopyText(item.url);
+            const copied = await copyText(item.url);
             showToast(toastEl, copied ? 'Copied URL' : 'Copy failed');
             if (copied) setTimeout(closePalette, 300);
             return;
@@ -846,6 +834,8 @@ async function activateResult(item, modifiers = {}) {
         }
     } catch (err) {
         showToast(toastEl, err?.message || 'Action failed — tab may have closed');
+    } finally {
+        isActivating = false;
     }
 }
 
@@ -926,25 +916,23 @@ function handleKeyNavigation(e) {
 
     if (e.key === 'Enter') {
         e.preventDefault();
+        const modifiers = { ctrlOrMeta: e.ctrlKey || e.metaKey, shift: e.shiftKey };
         // Flush any pending keystroke synchronously so Enter NEVER activates stale results
         if (!actionsMode && debouncedSearch.pending()) {
             debouncedSearch.cancel();
-            performSearch(searchInput.value).then(() => {
-                if (currentResults[selectedIndex]) {
-                    activateResult(currentResults[selectedIndex], {
-                        ctrlOrMeta: e.ctrlKey || e.metaKey,
-                        shift: e.shiftKey,
-                    });
-                }
-            });
+            const expectedQuery = searchInput.value;
+            performSearch(expectedQuery)
+                .then(() => {
+                    if (searchInput.value !== expectedQuery) return;
+                    const target = currentResults[selectedIndex] || currentResults[0];
+                    if (target) activateResult(target, modifiers);
+                })
+                .catch((err) => showToast(toastEl, err?.message || 'Search failed'));
             return;
         }
         const target = currentResults[selectedIndex] || currentResults[0];
         if (target) {
-            activateResult(target, {
-                ctrlOrMeta: e.ctrlKey || e.metaKey,
-                shift: e.shiftKey,
-            });
+            activateResult(target, modifiers);
         }
     }
 }
@@ -1002,14 +990,26 @@ async function init() {
         }
     });
 
-    // Track pointer position softly for Apple Liquid Glass specular light refraction
+    // Track pointer position softly for Apple Liquid Glass specular light refraction (rAF-throttled)
     if (containerEl && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        let cachedRect = null;
+        let ptrRaf = null;
+        let lastX = 0;
+        let lastY = 0;
+        const refreshRect = () => { cachedRect = containerEl.getBoundingClientRect(); };
+        containerEl.addEventListener('pointerenter', refreshRect, { passive: true });
         containerEl.addEventListener('pointermove', (e) => {
-            const rect = containerEl.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-                containerEl.style.setProperty('--lx', `${((e.clientX - rect.left) / rect.width) * 100}%`);
-                containerEl.style.setProperty('--ly', `${((e.clientY - rect.top) / rect.height) * 100}%`);
-            }
+            lastX = e.clientX;
+            lastY = e.clientY;
+            if (ptrRaf !== null) return;
+            ptrRaf = requestAnimationFrame(() => {
+                ptrRaf = null;
+                const rect = cachedRect || containerEl.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    containerEl.style.setProperty('--lx', `${((lastX - rect.left) / rect.width) * 100}%`);
+                    containerEl.style.setProperty('--ly', `${((lastY - rect.top) / rect.height) * 100}%`);
+                }
+            });
         }, { passive: true });
     }
 

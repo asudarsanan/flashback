@@ -52,8 +52,19 @@ export function getFaviconUrl(pageUrl) {
     }
 }
 
-// Promise wrapper that works with both callback-based chrome.* and Promise-based browser.*
+export function isPromiseApi() {
+    return typeof globalThis.browser !== 'undefined' && Boolean(globalThis.browser?.runtime);
+}
+
+// Promise wrapper that works with both Promise-only browser.* (Firefox) and callback-based chrome.*
 export function callApi(fn, ...args) {
+    if (isPromiseApi()) {
+        try {
+            return Promise.resolve(fn(...args));
+        } catch (err) {
+            return Promise.reject(err);
+        }
+    }
     return new Promise((resolve, reject) => {
         try {
             let settled = false;

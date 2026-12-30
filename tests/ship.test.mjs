@@ -4,9 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
     mergeSettings,
+    saveSettings,
+    loadSettings,
+    storageGet,
+    storageSet,
     importAllSettings,
     resetMemoryStorageForTests,
 } from '../js/storage.js';
+import { callApi, isPromiseApi } from '../js/browser.js';
+import { applyTheme } from '../js/theme.js';
 import {
     searchHistory,
     searchBookmarks,
@@ -46,6 +52,115 @@ describe('ship-readiness & regression tests', () => {
             customTheme: { name: 'BadOnly', variables: { '--x': 'url(http://bad)' } },
         });
         assert.equal(bad.customTheme, null);
+
+        // Non-allowlisted CSS variable must be dropped so applyTheme never throws on load
+        const nonAllowlisted = mergeSettings({
+            theme: 'custom',
+            customTheme: { name: 'Foo', variables: { '--foo-not-allowed': 'red' } },
+        });
+        assert.equal(nonAllowlisted.customTheme, null);
+        const fakeEl = { dataset: {}, style: { setProperty: () => {}, removeProperty: () => {} } };
+        assert.equal(applyTheme(fakeEl, 'custom', { name: 'Foo', variables: { '--foo-not-allowed': 'red' } }), 'glass');
+    });
+
+    it('keeps workflows in storage.local (not sync) and migrates legacy sync workflows', async () => {
+        resetMemoryStorageForTests();
+        const sample = [{ id: 'w1', name: 'Test', trigger: 'test', steps: [{ type: 'ungroup_all' }] }];
+        await saveSettings({ workflows: sample });
+        const syncRaw = await storageGet('sync', ['settings']);
+        assert.equal('workflows' in (syncRaw.settings || {}), false);
+        const localRaw = await storageGet('local', ['workflows']);
+        assert.equal(localRaw.workflows.length, 1);
+
+        // Legacy sync migration
+        resetMemoryStorageForTests();
+        await storageSet('sync', { settings: { theme: 'nord', workflows: sample } });
+        const migrated = await loadSettings();
+        assert.equal(migrated.theme, 'nord');
+        assert.equal(migrated.workflows.length, 1);
+        const postSync = await storageGet('sync', ['settings']);
+        assert.equal('workflows' in (postSync.settings || {}), false);
+
+        // Workflows-only import preserves theme/settings & drops malformed workspaces
+        await importAllSettings({
+            version: 2,
+            workflows: [{ id: 'w2', name: 'Two', trigger: 'two', steps: [{ type: 'expand_all_groups' }] }],
+            workspaces: [{ bad: true }, { name: 'Valid', tabs: [] }],
+        });
+        const after = await loadSettings();
+        assert.equal(after.theme, 'nord');
+        assert.equal(after.workflows[0].id, 'w2');
+        const ws = await storageGet('local', ['workspaces']);
+        assert.equal(ws.workspaces.length, 1);
+        assert.equal(ws.workspaces[0].name, 'Valid');
+    });
+
+    it('uses Promise-only browser.* without appending trailing callbacks (Firefox MV3)', async () => {
+        const prevBrowser = globalThis.browser;
+        const prevChrome = globalThis.chrome;
+        let receivedArgs = -1;
+        globalThis.chrome = undefined;
+        globalThis.browser = {
+            runtime: {},
+            storage: {
+                sync: {
+                    get: (...args) => {
+                        receivedArgs = args.length;
+                        if (args.some((a) => typeof a === 'function')) {
+                            throw new TypeError('Unexpected callback passed to Promise-only browser.* API');
+                        }
+                        return Promise.resolve({ settings: { theme: 'dracula' } });
+                    },
+                },
+            },
+        };
+        try {
+            assert.equal(isPromiseApi(), true);
+            const res = await callApi(globalThis.browser.storage.sync.get, ['settings']);
+            assert.equal(receivedArgs, 1);
+            assert.equal(res.settings.theme, 'dracula');
+        } finally {
+            globalThis.browser = prevBrowser;
+            globalThis.chrome = prevChrome;
+        }
+    });
+
+    it('deduplicates concurrent in-flight warm history & bookmark calls', async () => {
+        invalidateHistoryCache();
+        const prevChrome = globalThis.chrome;
+        let warmHistoryCalls = 0;
+        let targetedHistoryCalls = 0;
+        let bookmarkCalls = 0;
+        globalThis.chrome = {
+            runtime: {},
+            history: {
+                search: (opts, cb) => {
+                    if (opts.text) targetedHistoryCalls++;
+                    else warmHistoryCalls++;
+                    setTimeout(() => cb([{ id: '1', title: 'Docs', url: 'https://example.com', lastVisitTime: Date.now() }]), 10);
+                },
+            },
+            bookmarks: {
+                getTree: (cb) => {
+                    bookmarkCalls++;
+                    setTimeout(() => cb([]), 10);
+                },
+            },
+        };
+        try {
+            await Promise.all([
+                searchHistory('d', null, { maxResults: 5 }),
+                searchHistory('do', null, { maxResults: 5 }),
+                searchBookmarks('a'),
+                searchBookmarks('ab'),
+            ]);
+            assert.equal(warmHistoryCalls, 1);
+            assert.equal(targetedHistoryCalls, 1);
+            assert.equal(bookmarkCalls, 1);
+        } finally {
+            globalThis.chrome = prevChrome;
+            invalidateHistoryCache();
+        }
     });
 
     it('uses fast small slices on empty initial open (history + bookmarks.getRecent)', async () => {
@@ -129,11 +244,12 @@ describe('ship-readiness & regression tests', () => {
         }
     });
 
-    it('has clean, valid Chrome and Firefox packaged manifest outputs (when dist exists)', () => {
+    it('has clean, valid Chrome and Firefox packaged manifest outputs', () => {
         const chromeManifestPath = path.join(ROOT, 'dist', 'chrome', 'manifest.json');
         const firefoxManifestPath = path.join(ROOT, 'dist', 'firefox', 'manifest.json');
         if (!fs.existsSync(chromeManifestPath) || !fs.existsSync(firefoxManifestPath)) {
-            return; // Build hasn't run yet
+            assert.ok(!process.env.CI, 'dist/ manifests must exist in CI (build before test)');
+            return;
         }
 
         const chromeManifest = JSON.parse(fs.readFileSync(chromeManifestPath, 'utf8'));
@@ -142,6 +258,9 @@ describe('ship-readiness & regression tests', () => {
         assert.equal(chromeManifest.manifest_version, 3);
         assert.equal(ffManifest.manifest_version, 3);
         assert.equal(chromeManifest.version, ffManifest.version);
+        assert.ok((chromeManifest.permissions || []).includes('tabGroups'));
+        assert.ok((ffManifest.permissions || []).includes('tabGroups'));
+        assert.ok(parseFloat(ffManifest.browser_specific_settings?.gecko?.strict_min_version) >= 139);
         assert.ok(!(chromeManifest.permissions || []).includes('<all_urls>'));
         assert.ok(!(ffManifest.permissions || []).includes('<all_urls>'));
         assert.ok(!(ffManifest.permissions || []).includes('favicon'));

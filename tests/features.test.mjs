@@ -56,6 +56,7 @@ describe('commands', () => {
         assert.equal(autocompleteCommand('/ru'), '/run ');
         assert.equal(autocompleteCommand('plain'), null);
         assert.ok(!getHelpCommands('/').some((c) => c.title.startsWith('/ai')));
+        assert.ok(getHelpCommands('/calc').some((c) => c.title.startsWith('= ')));
     });
 
     it('attaches single-key shortcuts matching visible Quick Action hints', () => {

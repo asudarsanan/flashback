@@ -19,7 +19,7 @@ function toast(msg) {
 
 function getDefaultShortcutLabel() {
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-    if (isFirefox()) return isMac ? 'Ctrl+Shift+K' : 'Alt+K';
+    if (isFirefox()) return isMac ? 'MacCtrl+Shift+K' : 'Alt+K';
     return isMac ? '⌘ + Shift + K' : 'Ctrl + Shift + K';
 }
 

@@ -12,7 +12,8 @@ Fast, local-first Spotlight overlay for tabs, history, bookmarks, workspaces, ca
 Flashback brings a fast, local-first Spotlight command palette right into your browser — with zero cloud accounts, zero telemetry, and no broad `<all_urls>` install warning.
 
 **Key Features**
-- **Real Floating Glass Overlay:** Press `Ctrl+Shift+K` (`Cmd+Shift+K` on Mac, `Alt+K` on Firefox) on any webpage to open a blurred Spotlight overlay. Restricted browser pages automatically fall back to the popup.
+- **Real Floating Glass Overlay:** Press `Ctrl+Shift+K` (`Cmd+Shift+K` on Mac, `Alt+K` on Firefox) on any webpage to open a blurred Spotlight overlay. Restricted browser pages automatically fall back to a centered popup window.
+- **User-Definable Actions & Workflows (`/actions`, `/run`):** Build deterministic multi-step tab macros in Settings (zero AI, zero API keys) — ships with 10 presets including *Group by Domain*, *Close All Groups*, *Ungroup All*, *Focus Mode*, *Clean Duplicates*, and *End of Day*. Always previews every step with automatic undo snapshots before closing tabs.
 - **Unified, Typo-Tolerant Search:** Search open tabs, bookmarks, browsing history (beyond 30 days), and recently closed tabs in one ranked list — even with typos like `githbu`.
 - **Local Frecency Ranking:** Learns which pages you pick most often for a query, stored strictly on your device.
 - **Quick Actions (`Tab`):** Copy URL, copy Markdown link, open in incognito, pin/unpin, mute/unmute, close tab, bookmark, or remove from history.
@@ -31,11 +32,11 @@ Everything stays on your device. No servers, no analytics, no tracking.
 - `scripting`: Used to mount/toggle the closed Shadow DOM glass backdrop for the overlay, and (only if the user opts into Local Page Recall) extract visible text locally into IndexedDB.
 - `storage`: Stores user preferences (theme, bangs, exclusions) in `storage.sync` and local workspaces/frecency in `storage.local`.
 - `history`: Lets the user search and optionally remove browsing history entries.
-- `tabs`: Lets the user search, switch to, pin, mute, close, and deduplicate open tabs, and save/restore workspaces.
+- `tabs`: Lets the user search, switch to, pin, mute, close, group, ungroup, and deduplicate open tabs, and save/restore workspaces.
+- `tabGroups`: Lets the user search, name, color, collapse, and expand tab groups via `/groups`, `/actions`, and `/run`.
 - `sessions`: Lets the user list and restore recently closed tabs and windows via `/closed`.
 - `bookmarks`: Lets the user search and create bookmarks from the palette.
 - `favicon`: Displays locally cached site favicons without making external network requests.
-- **User-Definable Actions & Workflows (`/actions`, `/run`):** Build deterministic multi-step tab macros in Settings (no AI, no API keys) — ships with 10 presets including *Group by Domain*, *Close All Groups*, *Ungroup All*, *Focus Mode*, *Clean Duplicates*, and *End of Day*. Always previews every step with automatic undo snapshots before closing tabs.
 - `optional_host_permissions` (`http://*/*`, `https://*/*`): Requested **only** if the user explicitly enables Local Page Recall in Settings; revoked when disabled.
 
 ## Screenshot Plan (1280×800 PNGs before submission)

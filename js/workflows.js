@@ -93,13 +93,13 @@ export const DEFAULT_WORKFLOWS = [
         id: 'focus-mode',
         name: 'Focus Mode',
         trigger: 'focus',
-        description: 'Mute noise, group tabs by domain, and close distraction sites',
+        description: 'Mute noise, close distraction sites, and group remaining tabs by domain',
         confirm: 'preview',
         enabled: true,
         steps: [
             { type: 'mute_audible', scope: 'all_windows', exceptDomains: ['meet.google.com', 'zoom.us'] },
-            { type: 'group_by_domain', scope: 'current_window', minTabs: 2, exceptDomains: [] },
             { type: 'close_matching', scope: 'current_window', domains: ['youtube.com', 'reddit.com', 'x.com', 'twitter.com'], keywords: [], exceptDomains: [], protectPinned: true, protectActive: true },
+            { type: 'group_by_domain', scope: 'current_window', minTabs: 2, exceptDomains: [] },
         ],
     },
     {
@@ -252,6 +252,33 @@ export function sanitizeWorkflowList(rawList) {
     return out;
 }
 
+function formatLocalDate(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function formatLocalTime(date = new Date()) {
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
+function hasMatchFilter(step) {
+    return (Array.isArray(step.domains) && step.domains.length > 0)
+        || (Array.isArray(step.keywords) && step.keywords.length > 0);
+}
+
+export function makeUniqueTrigger(rawBase, existingWorkflows = []) {
+    const base = sanitizeTrigger(rawBase) || 'action';
+    const used = new Set((existingWorkflows || []).map((w) => (w.trigger || '').toLowerCase()).filter(Boolean));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(`${base}${n}`.slice(0, 24))) n++;
+    return `${base}${n}`.slice(0, 24);
+}
+
 function titleCase(str) {
     return (str || '')
         .trim()
@@ -342,6 +369,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
             const minTabs = step.minTabs || 2;
             const byWinDomain = new Map();
             for (const tab of scopedTabs) {
+                if (seenCloseIds.has(tab.id)) continue;
                 if (step.exceptDomains?.length && domainMatches(tab.url, step.exceptDomains)) continue;
                 const domain = extractDomain(tab.url);
                 if (!domain) continue;
@@ -363,7 +391,11 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'group_matching') {
-            const matched = scopedTabs.filter((t) => tabMatchesCriteria(t, step));
+            if (!hasMatchFilter(step)) {
+                warnings.push('Skipped "Group matching" step with no domains or keywords');
+                continue;
+            }
+            const matched = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && tabMatchesCriteria(t, step));
             if (matched.length > 0) {
                 actions.push({
                     type: 'group_tabs',
@@ -376,7 +408,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'ungroup_all') {
-            const grouped = scopedTabs.filter((t) => typeof t.groupId === 'number' && t.groupId >= 0);
+            const grouped = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && typeof t.groupId === 'number' && t.groupId >= 0);
             if (grouped.length > 0) {
                 actions.push({ type: 'ungroup_tabs', tabIds: grouped.map((t) => t.id) });
             }
@@ -398,7 +430,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'close_matching') {
-            if ((!step.domains || step.domains.length === 0) && (!step.keywords || step.keywords.length === 0)) {
+            if (!hasMatchFilter(step)) {
                 warnings.push('Skipped "Close matching" step with no domains or keywords');
                 continue;
             }
@@ -440,6 +472,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
 
         if (step.type === 'close_others') {
             const { tabs: winTabs, activeTab: cur } = getScopedTabs(validTabs, 'current_window');
+            const anchorLabel = cur ? truncate(extractDomain(cur.url) || cur.title || 'active tab', 24) : '';
             const candidates = winTabs.filter(
                 (t) => (!cur || t.id !== cur.id) && !(step.exceptDomains?.length && domainMatches(t.url, step.exceptDomains))
             );
@@ -448,7 +481,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
                 .filter((id) => !seenCloseIds.has(id));
             if (closable.length > 0) {
                 closable.forEach((id) => seenCloseIds.add(id));
-                actions.push({ type: 'close_tabs', tabIds: closable, reason: 'Other tabs' });
+                actions.push({ type: 'close_tabs', tabIds: closable, reason: anchorLabel ? `Other than ${anchorLabel}` : 'Other tabs' });
             }
             continue;
         }
@@ -459,6 +492,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
                 warnings.push('Cannot determine active tab position');
                 continue;
             }
+            const anchorLabel = truncate(extractDomain(cur.url) || cur.title || 'active tab', 24);
             const candidates = winTabs.filter((t) => {
                 if (typeof t.index !== 'number') return false;
                 if (step.type === 'close_right' ? t.index <= cur.index : t.index >= cur.index) return false;
@@ -470,14 +504,18 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
                 .filter((id) => !seenCloseIds.has(id));
             if (closable.length > 0) {
                 closable.forEach((id) => seenCloseIds.add(id));
-                actions.push({ type: 'close_tabs', tabIds: closable, reason: step.type === 'close_right' ? 'Tabs to the right' : 'Tabs to the left' });
+                actions.push({
+                    type: 'close_tabs',
+                    tabIds: closable,
+                    reason: step.type === 'close_right' ? `Right of ${anchorLabel}` : `Left of ${anchorLabel}`,
+                });
             }
             continue;
         }
 
         if (step.type === 'mute_audible') {
             const matched = scopedTabs.filter(
-                (t) => t.audible && !(t.mutedInfo?.muted ?? t.muted) && !(step.exceptDomains?.length && domainMatches(t.url, step.exceptDomains))
+                (t) => !seenCloseIds.has(t.id) && t.audible && !(t.mutedInfo?.muted ?? t.muted) && !(step.exceptDomains?.length && domainMatches(t.url, step.exceptDomains))
             );
             if (matched.length > 0) {
                 actions.push({ type: 'mute_tabs', tabIds: matched.map((t) => t.id) });
@@ -486,7 +524,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'unmute_all') {
-            const matched = scopedTabs.filter((t) => Boolean(t.mutedInfo?.muted ?? t.muted));
+            const matched = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && Boolean(t.mutedInfo?.muted ?? t.muted));
             if (matched.length > 0) {
                 actions.push({ type: 'unmute_tabs', tabIds: matched.map((t) => t.id) });
             }
@@ -494,7 +532,11 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'pin_matching') {
-            const matched = scopedTabs.filter((t) => !t.pinned && tabMatchesCriteria(t, step));
+            if (!hasMatchFilter(step)) {
+                warnings.push('Skipped "Pin matching" step with no domains or keywords');
+                continue;
+            }
+            const matched = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && !t.pinned && tabMatchesCriteria(t, step));
             if (matched.length > 0) {
                 actions.push({ type: 'pin_tabs', tabIds: matched.map((t) => t.id) });
             }
@@ -502,7 +544,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'unpin_all') {
-            const matched = scopedTabs.filter((t) => Boolean(t.pinned));
+            const matched = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && Boolean(t.pinned));
             if (matched.length > 0) {
                 actions.push({ type: 'unpin_tabs', tabIds: matched.map((t) => t.id) });
             }
@@ -510,7 +552,11 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         }
 
         if (step.type === 'move_matching_to_window') {
-            const matched = scopedTabs.filter((t) => tabMatchesCriteria(t, step));
+            if (!hasMatchFilter(step)) {
+                warnings.push('Skipped "Move matching" step with no domains or keywords');
+                continue;
+            }
+            const matched = scopedTabs.filter((t) => !seenCloseIds.has(t.id) && tabMatchesCriteria(t, step));
             if (matched.length > 0) {
                 actions.push({ type: 'move_to_window', tabIds: matched.map((t) => t.id) });
             }
@@ -520,7 +566,7 @@ export function planWorkflow(workflow, liveTabs = [], liveGroups = []) {
         if (step.type === 'save_workspace') {
             const matched = scopedTabs.filter((t) => tabMatchesCriteria(t, step) && isSafeNavigableUrl(t.url));
             if (matched.length > 0) {
-                const stamp = new Date().toISOString().slice(0, 10);
+                const stamp = formatLocalDate();
                 const wsName = step.name === 'End of Day' ? `EOD ${stamp}` : (step.name || `Workspace ${stamp}`);
                 actions.push({ type: 'save_workspace', tabIds: matched.map((t) => t.id), name: wsName });
             }
@@ -565,12 +611,15 @@ export function describeAction(action, liveTabs = []) {
             return { title: `Collapse ${action.groupIds.length} tab group${action.groupIds.length === 1 ? '' : 's'}`, subtitle: '', danger: false };
         case 'expand_groups':
             return { title: `Expand ${action.groupIds.length} tab group${action.groupIds.length === 1 ? '' : 's'}`, subtitle: '', danger: false };
-        case 'close_tabs':
+        case 'close_tabs': {
+            const hasSavable = action.tabIds.some((id) => isSafeNavigableUrl(byId.get(id)?.url));
+            const undoLabel = hasSavable ? ' (saves undo snapshot)' : '';
             return {
-                title: `Close ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'} (saves undo snapshot)`,
+                title: `Close ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}${undoLabel}`,
                 subtitle: action.reason ? `${action.reason} · ${sample(action.tabIds)}` : sample(action.tabIds),
                 danger: true,
             };
+        }
         case 'mute_tabs':
             return { title: `Mute ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}`, subtitle: sample(action.tabIds), danger: false };
         case 'unmute_tabs':
@@ -606,9 +655,11 @@ export async function executeWorkflowPlan(actions = [], liveTabsInput = null, wo
         }
     }
     if (closingSnapshotTabs.length > 0) {
-        const stamp = new Date().toISOString().slice(11, 16);
+        const stamp = formatLocalTime();
         undoWorkspace = await saveWorkspace(`Undo ${truncate(workflowName, 24)} ${stamp}`, closingSnapshotTabs).catch(() => null);
     }
+
+    const removedIds = new Set();
 
     for (const action of actions) {
         if (action.type === 'save_workspace') {
@@ -622,6 +673,7 @@ export async function executeWorkflowPlan(actions = [], liveTabsInput = null, wo
             if (api?.tabs?.group) {
                 const buckets = new Map();
                 for (const id of action.tabIds) {
+                    if (removedIds.has(id)) continue;
                     const tab = byId.get(id);
                     if (!tab) continue;
                     const winKey = tab.windowId != null ? tab.windowId : 'default';
@@ -647,9 +699,11 @@ export async function executeWorkflowPlan(actions = [], liveTabsInput = null, wo
         }
 
         if (action.type === 'ungroup_tabs') {
+            const ids = action.tabIds.filter((id) => !removedIds.has(id));
+            if (ids.length === 0) continue;
             if (api?.tabs?.ungroup) {
-                await callApi(api.tabs.ungroup.bind(api.tabs), action.tabIds);
-                results.push(`Ungrouped ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}`);
+                await callApi(api.tabs.ungroup.bind(api.tabs), ids);
+                results.push(`Ungrouped ${ids.length} tab${ids.length === 1 ? '' : 's'}`);
             } else {
                 results.push('Tab groups API unavailable');
             }
@@ -663,44 +717,52 @@ export async function executeWorkflowPlan(actions = [], liveTabsInput = null, wo
                     await callApi(api.tabGroups.update.bind(api.tabGroups), gid, { collapsed });
                 }
                 results.push(`${collapsed ? 'Collapsed' : 'Expanded'} ${action.groupIds.length} group${action.groupIds.length === 1 ? '' : 's'}`);
+            } else {
+                results.push('Tab groups API unavailable');
             }
             continue;
         }
 
         if (action.type === 'close_tabs') {
+            const ids = action.tabIds.filter((id) => !removedIds.has(id));
+            if (ids.length === 0) continue;
             if (api?.tabs?.remove) {
-                await callApi(api.tabs.remove.bind(api.tabs), action.tabIds);
+                await callApi(api.tabs.remove.bind(api.tabs), ids);
             }
-            results.push(`Closed ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}`);
+            ids.forEach((id) => removedIds.add(id));
+            results.push(`Closed ${ids.length} tab${ids.length === 1 ? '' : 's'}`);
             continue;
         }
 
         if (action.type === 'mute_tabs' || action.type === 'unmute_tabs') {
             const muted = action.type === 'mute_tabs';
-            for (const id of action.tabIds) {
+            const ids = action.tabIds.filter((id) => !removedIds.has(id));
+            for (const id of ids) {
                 if (api?.tabs?.update) await callApi(api.tabs.update.bind(api.tabs), id, { muted });
             }
-            results.push(`${muted ? 'Muted' : 'Unmuted'} ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}`);
+            if (ids.length > 0) results.push(`${muted ? 'Muted' : 'Unmuted'} ${ids.length} tab${ids.length === 1 ? '' : 's'}`);
             continue;
         }
 
         if (action.type === 'pin_tabs' || action.type === 'unpin_tabs') {
             const pinned = action.type === 'pin_tabs';
-            for (const id of action.tabIds) {
+            const ids = action.tabIds.filter((id) => !removedIds.has(id));
+            for (const id of ids) {
                 if (api?.tabs?.update) await callApi(api.tabs.update.bind(api.tabs), id, { pinned });
             }
-            results.push(`${pinned ? 'Pinned' : 'Unpinned'} ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'}`);
+            if (ids.length > 0) results.push(`${pinned ? 'Pinned' : 'Unpinned'} ${ids.length} tab${ids.length === 1 ? '' : 's'}`);
             continue;
         }
 
         if (action.type === 'move_to_window') {
-            if (api?.windows?.create && action.tabIds.length > 0) {
-                const [first, ...rest] = action.tabIds;
+            const ids = action.tabIds.filter((id) => !removedIds.has(id));
+            if (api?.windows?.create && ids.length > 0) {
+                const [first, ...rest] = ids;
                 const win = await callApi(api.windows.create.bind(api.windows), { tabId: first, focused: true });
                 if (rest.length > 0 && win?.id != null && api?.tabs?.move) {
                     await callApi(api.tabs.move.bind(api.tabs), rest, { windowId: win.id, index: -1 });
                 }
-                results.push(`Moved ${action.tabIds.length} tab${action.tabIds.length === 1 ? '' : 's'} to new window`);
+                results.push(`Moved ${ids.length} tab${ids.length === 1 ? '' : 's'} to new window`);
             }
         }
     }

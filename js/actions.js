@@ -4,7 +4,7 @@ import { getApi, callApi } from './browser.js';
 import { invalidateHistoryCache } from './search.js';
 import { isSafeNavigableUrl } from './utils.js';
 
-async function copyText(text) {
+export async function copyText(text) {
     try {
         if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(text);
@@ -149,8 +149,7 @@ export function getActionsForItem(item, { onClose, onToast, onRefresh } = {}) {
             actions.push({
                 id: 'delete-history',
                 title: 'Remove from History',
-                hint: '⌫',
-                shortcut: 'backspace',
+                hint: '↵',
                 danger: true,
                 run: wrapAction(async () => {
                     await callApi(api.history.deleteUrl.bind(api.history), { url: item.url });

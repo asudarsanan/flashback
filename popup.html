@@ -18,7 +18,7 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input type="text" id="flashback-input" placeholder="Search tabs, history, bookmarks, or type /" autocomplete="off" spellcheck="false">
+                <input type="text" id="flashback-input" role="combobox" aria-label="Search tabs, history, bookmarks, and commands" aria-controls="flashback-results" aria-expanded="true" aria-autocomplete="list" placeholder="Search tabs, history, bookmarks, or type /" autocomplete="off" spellcheck="false">
                 <span id="flashback-mode-pill" class="flashback-mode-pill"></span>
             </div>
             <ul id="flashback-results" role="listbox" aria-label="Search results"></ul>

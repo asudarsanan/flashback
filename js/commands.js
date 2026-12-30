@@ -55,7 +55,7 @@ export function getHelpCommands(filter = '') {
         insertText: c.args ? `${c.command} ` : c.command,
     }));
 
-    if (!q || q === '/' || q === '/help' || 'calc'.includes(q)) {
+    if (!q || q === '/' || q === '/help' || 'calc'.includes(q.replace(/^\//, ''))) {
         items.push({
             title: '= <expression>',
             url: 'Calculator, unit/duration converter, Unix timestamp, or hex/rgb color',

@@ -36,14 +36,14 @@
             <h2>Search &amp; Behavior</h2>
             <div class="row">
                 <div>
-                    <div class="row-label">Floating overlay mode</div>
+                    <label class="row-label" for="opt-overlay">Floating overlay mode</label>
                     <div class="row-sub">Inject a blurred Spotlight overlay on normal pages (uses activeTab + scripting, no &lt;all_urls&gt;).</div>
                 </div>
                 <input type="checkbox" id="opt-overlay">
             </div>
             <div class="row">
                 <div>
-                    <div class="row-label">Keybinding mode</div>
+                    <label class="row-label" for="opt-keybinding">Keybinding mode</label>
                     <div class="row-sub">Vim mode adds Ctrl+J/K and Ctrl+N/P navigation.</div>
                 </div>
                 <select id="opt-keybinding">
@@ -53,14 +53,14 @@
             </div>
             <div class="row">
                 <div>
-                    <div class="row-label">Max results</div>
+                    <label class="row-label" for="opt-max-results">Max results</label>
                     <div class="row-sub">Number of results shown in unified search (5–50).</div>
                 </div>
                 <input type="number" id="opt-max-results" min="5" max="50" style="width: 80px;">
             </div>
             <div class="row">
                 <div>
-                    <div class="row-label">Warm history window (days)</div>
+                    <label class="row-label" for="opt-history-days">Warm history window (days)</label>
                     <div class="row-sub">Older history is still searched automatically when you type a query.</div>
                 </div>
                 <input type="number" id="opt-history-days" min="1" max="3650" style="width: 90px;">
@@ -77,19 +77,19 @@
         <section class="card">
             <h2>Search Sources</h2>
             <div class="row">
-                <div class="row-label">Open tabs</div>
+                <label class="row-label" for="src-tabs">Open tabs</label>
                 <input type="checkbox" id="src-tabs">
             </div>
             <div class="row">
-                <div class="row-label">Bookmarks</div>
+                <label class="row-label" for="src-bookmarks">Bookmarks</label>
                 <input type="checkbox" id="src-bookmarks">
             </div>
             <div class="row">
-                <div class="row-label">Browsing history</div>
+                <label class="row-label" for="src-history">Browsing history</label>
                 <input type="checkbox" id="src-history">
             </div>
             <div class="row">
-                <div class="row-label">Recently closed tabs</div>
+                <label class="row-label" for="src-closed">Recently closed tabs</label>
                 <input type="checkbox" id="src-closed">
             </div>
         </section>
@@ -99,7 +99,7 @@
             <p class="card-desc">Indexes visible text of pages you visit into local IndexedDB so you can search by page content (e.g. "postgres advisory locks"). Turning this on requests optional host access strictly to read text locally — nothing is ever uploaded.</p>
             <div class="row">
                 <div>
-                    <div class="row-label">Enable Local Page Recall</div>
+                    <label class="row-label" for="opt-recall">Enable Local Page Recall</label>
                     <div class="row-sub" id="recall-stats">0 pages indexed locally</div>
                 </div>
                 <input type="checkbox" id="opt-recall">

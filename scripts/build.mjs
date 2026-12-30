@@ -76,7 +76,8 @@ function createFirefoxManifest(chromeManifest) {
   ff.browser_specific_settings = {
     gecko: {
       id: 'flashback@asudarsanan.github.io',
-      strict_min_version: '121.0',
+      // tabGroups permission landed in Firefox 139
+      strict_min_version: '139.0',
     },
   };
   return ff;

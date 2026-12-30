@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings } from './storage.js';
+import { loadSettings, saveSettings, ALLOWED_CSS_VARS } from './storage.js';
 
 export const BUILTIN_THEMES = [
     'glass',
@@ -42,50 +42,6 @@ export const THEME_SWATCHES = {
     rosepine: '#ebbcba',
     custom: 'linear-gradient(135deg, #f472b6, #60a5fa)',
 };
-
-// Allowlist of CSS custom properties permitted inside user-imported custom theme JSON.
-const ALLOWED_CSS_VARS = new Set([
-    '--font-family',
-    '--bg-overlay',
-    '--bg-backdrop-filter',
-    '--bg-webkit-backdrop-filter',
-    '--container-radius',
-    '--container-border',
-    '--container-shadow',
-    '--glass-sheen',
-    '--glass-shine',
-    '--glass-shine-opacity',
-    '--glass-rim',
-    '--focus-glow',
-    '--input-color',
-    '--input-placeholder',
-    '--input-font-weight',
-    '--input-text-shadow',
-    '--input-caret',
-    '--separator-color',
-    '--scrollbar-width',
-    '--scrollbar-track',
-    '--scrollbar-thumb',
-    '--scrollbar-thumb-radius',
-    '--item-border-bottom',
-    '--item-radius',
-    '--item-inline-margin',
-    '--item-hover-scale',
-    '--item-hover-bg',
-    '--item-hover-color',
-    '--item-hover-shadow',
-    '--title-color',
-    '--title-weight',
-    '--url-color',
-    '--url-hover-color',
-    '--tab-badge-color',
-    '--tab-badge-bg',
-    '--badge-bg',
-    '--badge-color',
-    '--footer-color',
-    '--scanline-display',
-    '--no-results-color',
-]);
 
 export function sanitizeCustomTheme(raw) {
     if (!raw || typeof raw !== 'object') {
@@ -131,12 +87,17 @@ export function applyTheme(targetEl, themeName, customTheme = null) {
 
     const normalized = (themeName || 'glass').toLowerCase();
     if (normalized === 'custom' && customTheme) {
-        el.dataset.theme = 'custom';
-        const safe = sanitizeCustomTheme(customTheme);
-        for (const [key, value] of Object.entries(safe.variables)) {
-            el.style.setProperty(key, value);
+        try {
+            const safe = sanitizeCustomTheme(customTheme);
+            el.dataset.theme = 'custom';
+            for (const [key, value] of Object.entries(safe.variables)) {
+                el.style.setProperty(key, value);
+            }
+            return 'custom';
+        } catch {
+            el.dataset.theme = 'glass';
+            return 'glass';
         }
-        return 'custom';
     }
 
     const finalTheme = BUILTIN_THEMES.includes(normalized) ? normalized : 'glass';
