@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to Flashback</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/pages.css">
+</head>
+
+<body>
+    <main class="page-shell">
+        <header class="hero">
+            <img src="icons/icon128.png" alt="Flashback logo">
+            <div>
+                <h1>Welcome to Flashback <span class="privacy-pill">100% Local &amp; Private</span></h1>
+                <p>A fast Spotlight overlay for your tabs, history, bookmarks, workspaces, and quick actions. Nothing leaves your browser.</p>
+            </div>
+        </header>
+
+        <section class="card">
+            <h2>1. Open Flashback from anywhere</h2>
+            <p class="card-desc">Press your shortcut on any webpage to open the floating glass overlay (restricted browser pages automatically fall back to the popup).</p>
+            <div class="row">
+                <div>
+                    <div class="shortcut-box" id="shortcut-display">Ctrl+Shift+K</div>
+                </div>
+                <button class="btn" id="rebind-btn" type="button">Change shortcut</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>2. Pick your style</h2>
+            <p class="card-desc">Glass adapts automatically to your system light or dark mode. Change themes anytime with <code>/theme</code>.</p>
+            <div class="theme-grid" id="theme-grid"></div>
+        </section>
+
+        <section class="card">
+            <h2>3. Quick tips</h2>
+            <div class="cheatsheet">
+                <div class="cheat-item"><code>Just type</code>Search tabs, bookmarks, history &amp; closed tabs together — typos included.</div>
+                <div class="cheat-item"><code>Tab</code>Open Quick Actions on the selected result (copy URL, Markdown, pin, mute, close).</div>
+                <div class="cheat-item"><code>= 24px to rem</code>Safe calculator, unit/duration converter, Unix timestamps, and hex colors.</div>
+                <div class="cheat-item"><code>gh react hooks</code>Jump straight to custom bangs (<code>g</code>, <code>gh</code>, <code>yt</code>, <code>mdn</code>, <code>so</code>, <code>w</code>).</div>
+                <div class="cheat-item"><code>/dupes</code>Find and close duplicate tabs across all windows.</div>
+                <div class="cheat-item"><code>/save work</code>Snapshot the current window locally and restore it later with <code>/restore</code>.</div>
+            </div>
+        </section>
+
+        <div class="btn-row">
+            <button class="btn btn-primary" id="done-btn" type="button">Start using Flashback</button>
+            <button class="btn" id="options-btn" type="button">Open full settings</button>
+        </div>
+    </main>
+
+    <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
+    <script type="module" src="onboarding.js"></script>
+</body>
+
+</html>

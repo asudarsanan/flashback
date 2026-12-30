@@ -1,0 +1,297 @@
+/* Shared styles for Flashback onboarding & options pages */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    background: var(--popup-bg, #1c1c1e);
+    color: var(--input-color, #f5f5f7);
+    line-height: 1.5;
+    min-height: 100vh;
+}
+
+.page-shell {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.hero img {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+}
+
+.hero h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+
+.hero p {
+    margin: 4px 0 0;
+    color: var(--url-color, rgba(255, 255, 255, 0.6));
+    font-size: 14px;
+}
+
+.card {
+    background: var(--bg-overlay, rgba(44, 44, 46, 0.72));
+    border: var(--container-border, 1px solid rgba(255, 255, 255, 0.12));
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+}
+
+.card h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.card-desc {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: var(--url-color, rgba(255, 255, 255, 0.6));
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-top: 1px solid var(--separator-color, rgba(255, 255, 255, 0.08));
+}
+
+.row:first-of-type {
+    border-top: none;
+    padding-top: 0;
+}
+
+.row-label {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.row-sub {
+    font-size: 12px;
+    color: var(--url-color, rgba(255, 255, 255, 0.55));
+}
+
+.shortcut-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.12));
+    color: var(--input-color, #fff);
+    font-weight: 600;
+}
+
+.btn {
+    appearance: none;
+    border: 1px solid var(--separator-color, rgba(255, 255, 255, 0.16));
+    background: var(--badge-bg, rgba(255, 255, 255, 0.1));
+    color: var(--input-color, #fff);
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.12s ease, transform 0.08s ease;
+}
+
+.btn:hover {
+    opacity: 0.9;
+}
+
+.btn-primary {
+    background: #0a84ff;
+    border-color: #0a84ff;
+    color: #fff;
+}
+
+.btn-danger {
+    color: var(--danger-color, #ff6b6b);
+    border-color: rgba(255, 107, 107, 0.35);
+}
+
+.btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+    gap: 10px;
+}
+
+.theme-chip {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--separator-color, rgba(255, 255, 255, 0.14));
+    background: transparent;
+    color: var(--input-color, #fff);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+}
+
+.theme-chip.active {
+    border-color: #0a84ff;
+    background: rgba(10, 132, 255, 0.18);
+}
+
+select,
+input[type="text"],
+input[type="number"],
+textarea {
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid var(--separator-color, rgba(255, 255, 255, 0.16));
+    color: var(--input-color, #fff);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+}
+
+textarea {
+    width: 100%;
+    min-height: 92px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    resize: vertical;
+}
+
+input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #0a84ff;
+    cursor: pointer;
+}
+
+.bang-form {
+    display: grid;
+    grid-template-columns: 80px 140px 1fr auto;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+    .bang-form {
+        grid-template-columns: 1fr;
+    }
+}
+
+.list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--separator-color, rgba(255, 255, 255, 0.08));
+    font-size: 13px;
+}
+
+.list-item:first-child {
+    border-top: none;
+}
+
+.list-item code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.1));
+}
+
+.cheatsheet {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+
+.cheat-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.06));
+    font-size: 13px;
+}
+
+.cheat-item > code:first-child {
+    display: block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    margin-bottom: 3px;
+}
+
+.cheat-item code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--badge-bg, rgba(255, 255, 255, 0.1));
+}
+
+.cheat-item > code:first-child {
+    background: none;
+    padding: 0;
+    font-size: 13px;
+}
+
+.status-banner {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #0a84ff;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.status-banner.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.privacy-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--tab-badge-bg, rgba(52, 211, 153, 0.2));
+    color: var(--tab-badge-color, #6ee7b7);
+    margin-left: 8px;
+}

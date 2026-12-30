@@ -1,13 +1,15 @@
-:root {
+:root,
+[data-theme="glass"] {
     /* --- Default Theme (Liquid Glass, macOS Spotlight-style) --- */
     --font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 
-    --bg-overlay: rgba(28, 28, 30, 0.6);
+    --bg-overlay: rgba(28, 28, 30, 0.72);
     --bg-backdrop-filter: blur(60px) saturate(190%) brightness(1.05);
     --bg-webkit-backdrop-filter: blur(60px) saturate(190%) brightness(1.05);
+    --popup-bg: #1c1c1e;
 
     --container-radius: 22px;
-    --container-border: none;
+    --container-border: 1px solid rgba(255, 255, 255, 0.14);
     --container-shadow:
         0 0 0 0.5px rgba(255, 255, 255, 0.22) inset,
         0 1px 0 rgba(255, 255, 255, 0.16) inset,
@@ -15,68 +17,72 @@
         0 30px 60px -12px rgba(0, 0, 0, 0.55),
         0 12px 24px -8px rgba(0, 0, 0, 0.35);
 
-    /* Soft directional glow baked into the surface, as if light is bending
-       through a curved pane rather than sitting behind a flat tint. */
     --glass-sheen:
-        radial-gradient(130% 90% at 12% -15%, rgba(255, 255, 255, 0.4), transparent 55%),
-        radial-gradient(100% 70% at 105% 8%, rgba(255, 255, 255, 0.14), transparent 55%),
-        linear-gradient(200deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, 0) 75%, rgba(0, 0, 0, 0.12) 100%);
+        radial-gradient(130% 90% at 12% -15%, rgba(255, 255, 255, 0.32), transparent 55%),
+        radial-gradient(100% 70% at 105% 8%, rgba(255, 255, 255, 0.12), transparent 55%),
+        linear-gradient(200deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, 0) 75%, rgba(0, 0, 0, 0.12) 100%);
 
-    /* A slow-drifting band of light that sweeps the surface, the "liquid"
-       motion cue. Kept subtle: low opacity, long duration. */
-    --glass-shine: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.16) 47%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0.16) 53%, transparent 65%);
-    --glass-shine-opacity: 0.8;
+    --glass-shine: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.14) 47%, rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.14) 53%, transparent 65%);
+    --glass-shine-opacity: 0.65;
 
     --focus-glow:
-        0 0 0 6px rgba(10, 132, 255, 0.22),
-        0 0 45px 4px rgba(10, 132, 255, 0.28);
+        0 0 0 1px rgba(10, 132, 255, 0.35);
 
     --input-color: rgba(255, 255, 255, 0.95);
-    --input-placeholder: rgba(255, 255, 255, 0.3);
+    --input-placeholder: rgba(255, 255, 255, 0.38);
     --input-font-weight: 300;
     --input-text-shadow: none;
-    --input-caret: auto;
+    --input-caret: #0a84ff;
 
-    --separator-color: rgba(255, 255, 255, 0.08);
+    --separator-color: rgba(255, 255, 255, 0.09);
 
     --scrollbar-width: 8px;
     --scrollbar-track: transparent;
-    --scrollbar-thumb: rgba(255, 255, 255, 0.2);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.22);
     --scrollbar-thumb-radius: 4px;
 
     --item-border-bottom: none;
     --item-radius: 12px;
     --item-inline-margin: 8px;
-    --item-hover-scale: 1.015;
-    --item-hover-bg: linear-gradient(180deg, rgba(10, 132, 255, 0.9), rgba(0, 110, 240, 0.9));
-    --item-hover-color: #fff;
+    --item-hover-scale: 1;
+    --item-hover-bg: linear-gradient(180deg, rgba(10, 132, 255, 0.92), rgba(0, 110, 240, 0.92));
+    --item-hover-color: #ffffff;
     --item-hover-shadow:
-        0 4px 14px rgba(0, 90, 220, 0.4),
-        0 1px 0 rgba(255, 255, 255, 0.5) inset;
+        0 4px 14px rgba(0, 90, 220, 0.35),
+        0 1px 0 rgba(255, 255, 255, 0.32) inset;
 
     --title-color: rgba(255, 255, 255, 0.95);
-    --title-weight: 400;
+    --title-weight: 450;
 
-    --url-color: rgba(255, 255, 255, 0.4);
-    --url-hover-color: rgba(255, 255, 255, 0.85);
-    /* For selected state */
+    --url-color: rgba(255, 255, 255, 0.52);
+    --url-hover-color: rgba(255, 255, 255, 0.92);
+
+    --badge-bg: rgba(255, 255, 255, 0.12);
+    --badge-color: rgba(255, 255, 255, 0.8);
+    --tab-badge-bg: rgba(52, 211, 153, 0.2);
+    --tab-badge-color: #6ee7b7;
+    --danger-color: #ff6b6b;
+    --footer-color: rgba(255, 255, 255, 0.5);
+    --toast-bg: rgba(10, 132, 255, 0.95);
+    --toast-color: #ffffff;
 
     --scanline-display: none;
-    --no-results-color: rgba(255, 255, 255, 0.4);
+    --no-results-color: rgba(255, 255, 255, 0.5);
 }
 
-/* Adapt the default Glass theme to the system's light/dark preference,
-   the way macOS Spotlight follows system appearance. Named themes below
-   are intentionally fixed palettes and are not affected. */
+/* Adapt default Glass theme to system light mode */
 @media (prefers-color-scheme: light) {
-    body:not([class*="theme-"]) {
-        --bg-overlay: rgba(246, 246, 248, 0.65);
+    :root:not([data-theme]),
+    [data-theme="glass"] {
+        --bg-overlay: rgba(246, 246, 248, 0.78);
         --bg-backdrop-filter: blur(60px) saturate(180%) brightness(1.02);
         --bg-webkit-backdrop-filter: blur(60px) saturate(180%) brightness(1.02);
+        --popup-bg: #f6f6f8;
 
+        --container-border: 1px solid rgba(0, 0, 0, 0.08);
         --container-shadow:
-            0 0 0 0.5px rgba(255, 255, 255, 0.75) inset,
-            0 1px 0 rgba(255, 255, 255, 0.9) inset,
+            0 0 0 0.5px rgba(255, 255, 255, 0.8) inset,
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
             0 -1px 0 rgba(0, 0, 0, 0.06) inset,
             0 30px 60px -12px rgba(0, 0, 0, 0.25),
             0 12px 24px -8px rgba(0, 0, 0, 0.12);
@@ -88,442 +94,391 @@
 
         --glass-shine: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.35) 47%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0.35) 53%, transparent 65%);
 
-        --focus-glow:
-            0 0 0 6px rgba(10, 132, 255, 0.18),
-            0 0 45px 4px rgba(10, 132, 255, 0.2);
+        --focus-glow: 0 0 0 1px rgba(10, 132, 255, 0.35);
 
-        --input-color: rgba(0, 0, 0, 0.85);
-        --input-placeholder: rgba(0, 0, 0, 0.32);
+        --input-color: rgba(0, 0, 0, 0.88);
+        --input-placeholder: rgba(0, 0, 0, 0.38);
 
-        --separator-color: rgba(0, 0, 0, 0.08);
+        --separator-color: rgba(0, 0, 0, 0.09);
+        --scrollbar-thumb: rgba(0, 0, 0, 0.2);
 
-        --scrollbar-thumb: rgba(0, 0, 0, 0.18);
+        --title-color: rgba(0, 0, 0, 0.88);
+        --url-color: rgba(0, 0, 0, 0.5);
+        --url-hover-color: rgba(255, 255, 255, 0.92);
 
-        --title-color: rgba(0, 0, 0, 0.85);
-        --url-color: rgba(0, 0, 0, 0.4);
-        --url-hover-color: rgba(255, 255, 255, 0.9);
+        --badge-bg: rgba(0, 0, 0, 0.07);
+        --badge-color: rgba(0, 0, 0, 0.68);
+        --tab-badge-bg: rgba(5, 150, 105, 0.14);
+        --tab-badge-color: #047857;
+        --danger-color: #dc2626;
+        --footer-color: rgba(0, 0, 0, 0.48);
 
-        --no-results-color: rgba(0, 0, 0, 0.35);
+        --no-results-color: rgba(0, 0, 0, 0.45);
     }
 }
 
-/* --- Retro Theme Override --- */
-body.theme-retro {
+/* --- Retro Theme --- */
+[data-theme="retro"] {
     --font-family: 'Courier New', Courier, monospace;
-
     --bg-overlay: #000000;
+    --popup-bg: #000000;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
 
     --container-radius: 4px;
     --container-border: 1px solid #00ff00;
-    --container-shadow:
-        0 0 10px rgba(0, 255, 0, 0.2),
-        0 0 20px rgba(0, 255, 0, 0.1);
+    --container-shadow: 0 0 10px rgba(0, 255, 0, 0.2), 0 0 20px rgba(0, 255, 0, 0.1);
 
     --input-color: #00ff00;
-    --input-placeholder: rgba(0, 255, 0, 0.3);
+    --input-placeholder: rgba(0, 255, 0, 0.4);
     --input-font-weight: bold;
     --input-text-shadow: 0 0 5px rgba(0, 255, 0, 0.5);
     --input-caret: #00ff00;
 
     --separator-color: #00ff00;
-
-    --scrollbar-width: 8px;
-    --scrollbar-track: transparent;
     --scrollbar-thumb: #00ff00;
     --scrollbar-thumb-radius: 0;
 
     --item-border-bottom: 1px dashed rgba(0, 255, 0, 0.2);
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #00ff00;
-    --item-hover-color: #000;
+    --item-hover-color: #000000;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
+    --focus-glow: none;
 
-    --title-color: inherit;
+    --title-color: #00ff00;
     --title-weight: bold;
+    --url-color: rgba(0, 255, 0, 0.72);
+    --url-hover-color: #000000;
 
-    --url-color: inherit;
-    /* Will use opacity 0.7 locally */
-    --url-hover-color: #000;
+    --badge-bg: rgba(0, 255, 0, 0.16);
+    --badge-color: #00ff00;
+    --tab-badge-bg: rgba(0, 255, 0, 0.26);
+    --tab-badge-color: #7dff7d;
+    --danger-color: #ff5555;
+    --footer-color: rgba(0, 255, 0, 0.7);
+    --toast-bg: #00ff00;
+    --toast-color: #000000;
 
     --scanline-display: block;
     --no-results-color: #00ff00;
 }
 
-/* --- Catppuccin (Mocha) Theme --- */
-body.theme-catppuccin {
+/* --- Catppuccin (Mocha) --- */
+[data-theme="catppuccin"] {
     --bg-overlay: #1e1e2e;
+    --popup-bg: #1e1e2e;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 12px;
     --container-border: 1px solid #313244;
-    /* Surface0 */
-    --container-shadow:
-        0 0 0 1px #181825,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #181825, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #cdd6f4;
-    /* Text */
     --input-placeholder: #6c7086;
-    /* Overlay0 */
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #f5e0dc;
-    /* Rosewater */
-
     --separator-color: #313244;
-    /* Surface0 */
-
     --scrollbar-thumb: #45475a;
-    /* Surface1 */
-    --scrollbar-thumb-radius: 4px;
-
     --item-border-bottom: 1px solid #313244;
     --item-radius: 0;
-    --item-inline-margin: 0;
-    --item-hover-bg: #313244;
-    /* Surface0/Surface1 mix */
+    --item-inline-margin: 0px;
+    --item-hover-bg: #3e4058;
     --item-hover-color: #cdd6f4;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #cdd6f4;
     --title-weight: 400;
-
     --url-color: #a6adc8;
-    /* Subtext0 */
     --url-hover-color: #cdd6f4;
-
-    --scanline-display: none;
+    --badge-bg: #313244;
+    --badge-color: #bac2de;
+    --tab-badge-bg: rgba(166, 227, 161, 0.16);
+    --tab-badge-color: #a6e3a1;
+    --danger-color: #f38ba8;
+    --footer-color: #9399b2;
+    --toast-bg: #89b4fa;
+    --toast-color: #1e1e2e;
     --no-results-color: #6c7086;
 }
 
-/* --- Dracula Theme --- */
-body.theme-dracula {
+/* --- Dracula --- */
+[data-theme="dracula"] {
     --bg-overlay: #282a36;
+    --popup-bg: #282a36;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 12px;
     --container-border: 1px solid #44475a;
-    --container-shadow:
-        0 0 0 1px #44475a,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #44475a, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #f8f8f2;
     --input-placeholder: #6272a4;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #ff79c6;
-    /* Pink */
-
     --separator-color: #44475a;
-
     --scrollbar-thumb: #6272a4;
-    --scrollbar-thumb-radius: 4px;
-
     --item-border-bottom: 1px solid #44475a;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #44475a;
     --item-hover-color: #f8f8f2;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #bd93f9;
-    /* Purple */
     --title-weight: 500;
-
-    --url-color: #6272a4;
+    --url-color: #8be9fd;
     --url-hover-color: #f8f8f2;
-
-    --scanline-display: none;
+    --badge-bg: #44475a;
+    --badge-color: #f8f8f2;
+    --tab-badge-bg: rgba(80, 250, 123, 0.16);
+    --tab-badge-color: #50fa7b;
+    --danger-color: #ff5555;
+    --footer-color: #a4b1da;
+    --toast-bg: #bd93f9;
+    --toast-color: #282a36;
     --no-results-color: #6272a4;
 }
 
-/* --- Alien Blood Theme --- */
-body.theme-alienblood {
+/* --- Alien Blood --- */
+[data-theme="alienblood"] {
     --bg-overlay: #0f1c1e;
+    --popup-bg: #0f1c1e;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 4px;
     --container-border: 1px solid #00a38f;
-    /* Cyan/Teal */
-    --container-shadow:
-        0 0 15px rgba(0, 163, 143, 0.15);
-
-    --input-color: #2f9603;
-    /* Green */
-    --input-placeholder: rgba(47, 150, 3, 0.3);
+    --container-shadow: 0 0 15px rgba(0, 163, 143, 0.15);
+    --input-color: #58d624;
+    --input-placeholder: rgba(88, 214, 36, 0.35);
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #00a38f;
-
     --separator-color: #1a2f33;
-
     --scrollbar-thumb: #1a2f33;
     --scrollbar-thumb-radius: 0;
-
     --item-border-bottom: 1px solid #1a2f33;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #1a2f33;
-    --item-hover-color: #2f9603;
+    --item-hover-color: #58d624;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #c5c8c6;
     --title-weight: 400;
-
-    --url-color: #00a38f;
-    --url-hover-color: #00a38f;
-
-    --scanline-display: none;
-    --no-results-color: #2f9603;
+    --url-color: #00c4ab;
+    --url-hover-color: #58d624;
+    --badge-bg: #1a2f33;
+    --badge-color: #00c4ab;
+    --tab-badge-bg: rgba(88, 214, 36, 0.18);
+    --tab-badge-color: #58d624;
+    --danger-color: #ff6b6b;
+    --footer-color: #6ea89f;
+    --toast-bg: #00a38f;
+    --toast-color: #0f1c1e;
+    --no-results-color: #58d624;
 }
 
-/* --- Nord Theme --- */
-body.theme-nord {
+/* --- Nord --- */
+[data-theme="nord"] {
     --bg-overlay: #2e3440;
+    --popup-bg: #2e3440;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 10px;
     --container-border: 1px solid #3b4252;
-    --container-shadow:
-        0 0 0 1px #232831,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #232831, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #eceff4;
-    --input-placeholder: #4c566a;
+    --input-placeholder: #7b88a1;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #88c0d0;
-    /* Frost */
-
     --separator-color: #3b4252;
-
     --scrollbar-thumb: #4c566a;
-    --scrollbar-thumb-radius: 4px;
-
     --item-border-bottom: 1px solid #3b4252;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #88c0d0;
-    /* Frost cyan */
     --item-hover-color: #2e3440;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #e5e9f0;
     --title-weight: 400;
-
     --url-color: #81a1c1;
-    /* Frost blue */
     --url-hover-color: #2e3440;
-
-    --scanline-display: none;
-    --no-results-color: #4c566a;
+    --badge-bg: #3b4252;
+    --badge-color: #d8dee9;
+    --tab-badge-bg: rgba(163, 190, 140, 0.2);
+    --tab-badge-color: #a3be8c;
+    --danger-color: #bf616a;
+    --footer-color: #9aa6bc;
+    --toast-bg: #88c0d0;
+    --toast-color: #2e3440;
+    --no-results-color: #7b88a1;
 }
 
-/* --- Gruvbox (Dark) Theme --- */
-body.theme-gruvbox {
+/* --- Gruvbox (Dark) --- */
+[data-theme="gruvbox"] {
     --bg-overlay: #282828;
+    --popup-bg: #282828;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 6px;
     --container-border: 1px solid #3c3836;
-    --container-shadow:
-        0 0 0 1px #1d2021,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #1d2021, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #ebdbb2;
-    --input-placeholder: #7c6f64;
+    --input-placeholder: #928374;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #fabd2f;
-    /* Bright yellow */
-
     --separator-color: #3c3836;
-
     --scrollbar-thumb: #504945;
     --scrollbar-thumb-radius: 2px;
-
     --item-border-bottom: 1px solid #3c3836;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #fe8019;
-    /* Bright orange */
     --item-hover-color: #282828;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #ebdbb2;
     --title-weight: 400;
-
     --url-color: #a89984;
     --url-hover-color: #282828;
-
-    --scanline-display: none;
-    --no-results-color: #7c6f64;
+    --badge-bg: #3c3836;
+    --badge-color: #d5c4a1;
+    --tab-badge-bg: rgba(184, 187, 38, 0.2);
+    --tab-badge-color: #b8bb26;
+    --danger-color: #fb4934;
+    --footer-color: #a89984;
+    --toast-bg: #fabd2f;
+    --toast-color: #282828;
+    --no-results-color: #928374;
 }
 
-/* --- Tokyo Night Theme --- */
-body.theme-tokyonight {
+/* --- Tokyo Night --- */
+[data-theme="tokyonight"] {
     --bg-overlay: #1a1b26;
+    --popup-bg: #1a1b26;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 14px;
     --container-border: 1px solid #292e42;
-    --container-shadow:
-        0 0 0 1px #16161e,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #16161e, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #c0caf5;
     --input-placeholder: #565f89;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #7aa2f7;
-
     --separator-color: #292e42;
-
     --scrollbar-thumb: #414868;
-    --scrollbar-thumb-radius: 4px;
-
     --item-border-bottom: 1px solid #292e42;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #7aa2f7;
     --item-hover-color: #1a1b26;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #c0caf5;
     --title-weight: 400;
-
-    --url-color: #565f89;
+    --url-color: #7982a9;
     --url-hover-color: #1a1b26;
-
-    --scanline-display: none;
-    --no-results-color: #565f89;
+    --badge-bg: #292e42;
+    --badge-color: #a9b1d6;
+    --tab-badge-bg: rgba(158, 206, 106, 0.2);
+    --tab-badge-color: #9ece6a;
+    --danger-color: #f7768e;
+    --footer-color: #7982a9;
+    --toast-bg: #7aa2f7;
+    --toast-color: #1a1b26;
+    --no-results-color: #7982a9;
 }
 
-/* --- Solarized (Dark) Theme --- */
-body.theme-solarized {
+/* --- Solarized (Dark) --- */
+[data-theme="solarized"] {
     --bg-overlay: #002b36;
+    --popup-bg: #002b36;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 8px;
     --container-border: 1px solid #073642;
-    --container-shadow:
-        0 0 0 1px #00212a,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #00212a, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #93a1a1;
     --input-placeholder: #586e75;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #268bd2;
-    /* Blue */
-
     --separator-color: #073642;
-
     --scrollbar-thumb: #586e75;
     --scrollbar-thumb-radius: 3px;
-
     --item-border-bottom: 1px solid #073642;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #2aa198;
-    /* Cyan */
     --item-hover-color: #002b36;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #93a1a1;
     --title-weight: 400;
-
-    --url-color: #586e75;
+    --url-color: #657b83;
     --url-hover-color: #002b36;
-
-    --scanline-display: none;
-    --no-results-color: #586e75;
+    --badge-bg: #073642;
+    --badge-color: #93a1a1;
+    --tab-badge-bg: rgba(133, 153, 0, 0.22);
+    --tab-badge-color: #b5c71a;
+    --danger-color: #dc322f;
+    --footer-color: #657b83;
+    --toast-bg: #2aa198;
+    --toast-color: #002b36;
+    --no-results-color: #657b83;
 }
 
-/* --- Rosé Pine Theme --- */
-body.theme-rosepine {
+/* --- Rosé Pine --- */
+[data-theme="rosepine"] {
     --bg-overlay: #191724;
+    --popup-bg: #191724;
     --bg-backdrop-filter: none;
     --bg-webkit-backdrop-filter: none;
-
     --container-radius: 16px;
     --container-border: 1px solid #26233a;
-    --container-shadow:
-        0 0 0 1px #121019,
-        0 10px 30px rgba(0, 0, 0, 0.5);
-
+    --container-shadow: 0 0 0 1px #121019, 0 10px 30px rgba(0, 0, 0, 0.5);
     --input-color: #e0def4;
     --input-placeholder: #6e6a86;
     --input-font-weight: 400;
-    --input-text-shadow: none;
     --input-caret: #c4a7e7;
-    /* Iris */
-
     --separator-color: #26233a;
-
     --scrollbar-thumb: #403d52;
     --scrollbar-thumb-radius: 8px;
-
     --item-border-bottom: 1px solid #26233a;
     --item-radius: 0;
-    --item-inline-margin: 0;
+    --item-inline-margin: 0px;
     --item-hover-bg: #c4a7e7;
-    /* Iris */
     --item-hover-color: #191724;
     --item-hover-shadow: none;
     --glass-sheen: none;
     --glass-shine: none;
-    --focus-glow: 0 0 0 0 transparent;
-    --item-hover-scale: 1;
-
+    --focus-glow: none;
     --title-color: #e0def4;
     --title-weight: 400;
-
     --url-color: #908caa;
     --url-hover-color: #191724;
-
-    --scanline-display: none;
-    --no-results-color: #6e6a86;
+    --badge-bg: #26233a;
+    --badge-color: #e0def4;
+    --tab-badge-bg: rgba(156, 207, 216, 0.2);
+    --tab-badge-color: #9ccfd8;
+    --danger-color: #eb6f92;
+    --footer-color: #908caa;
+    --toast-bg: #c4a7e7;
+    --toast-color: #191724;
+    --no-results-color: #908caa;
 }

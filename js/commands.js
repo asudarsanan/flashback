@@ -1,109 +1,75 @@
+// Command registry, help items, and calculator/converter command adapter.
+
+import { evaluateExpression } from './calc.js';
+
+export const COMMAND_DEFINITIONS = [
+    { command: '/tabs', description: 'Search open tabs only', args: '<query>' },
+    { command: '/bookmarks', description: 'Search within your bookmarks', args: '<query>' },
+    { command: '/closed', description: 'List and restore recently closed tabs', args: '<query>' },
+    { command: '/history', description: 'Search browsing history only', args: '<query>' },
+    { command: '/dupes', description: 'Find and close duplicate tabs across windows', args: '' },
+    { command: '/audible', description: 'Jump to or mute tabs playing audio', args: '' },
+    { command: '/groups', description: 'Search and collapse/expand tab groups', args: '<query>' },
+    { command: '/save', description: 'Save current window tabs as a workspace', args: '<name>' },
+    { command: '/restore', description: 'Restore a saved workspace', args: '<name>' },
+    { command: '/workspaces', description: 'List and manage saved workspaces', args: '' },
+    { command: '/bangs', description: 'List custom search shortcuts (e.g. gh react)', args: '' },
+    { command: '/recall', description: 'Search opt-in local full-text page recall', args: '<query>' },
+    { command: '/theme', description: 'Preview and switch palette theme', args: '[name]' },
+    { command: '/settings', description: 'Open Flashback settings page', args: '' },
+    { command: '/shortcut', description: 'Change the keyboard shortcut that opens Flashback', args: '' },
+    { command: '/clear', description: 'Clear all browser history (with confirmation)', args: '' },
+];
+
 export function handleCalculator(expression) {
-    try {
-        if (!/^[0-9+\-*/().\s]*$/.test(expression)) {
-            throw new Error('Invalid characters');
-        }
-
-        const result = new Function('return ' + expression)();
-
-        if (result === undefined || isNaN(result)) throw new Error('NaN');
-
-        return {
-            title: 'Calculation',
-            url: `Result: ${result}`,
-            action: () => {
-                navigator.clipboard.writeText(result.toString());
-                window.close();
-            }
-        };
-    } catch (e) {
-        return {
-            title: 'Calculator',
-            url: 'Type a math expression (e.g. = 5 * 10)',
-            action: () => { }
-        };
-    }
+    const res = evaluateExpression(expression);
+    return {
+        title: res.ok ? `${res.label}: ${res.display}` : res.label,
+        url: res.ok ? 'Press Enter to copy result' : res.display,
+        source: 'calc',
+        isCalc: true,
+        copyValue: res.copyValue,
+        swatchColor: res.color || null,
+        ok: res.ok,
+    };
 }
 
+export function getHelpCommands(filter = '') {
+    const q = (filter || '').trim().toLowerCase();
+    const list = COMMAND_DEFINITIONS.filter(
+        (c) =>
+            !q ||
+            q === '/' ||
+            q === '/help' ||
+            c.command.includes(q) ||
+            c.description.toLowerCase().includes(q)
+    );
 
-export function getHelpCommands(setThemeCallback) {
-    return [
-        {
-            title: '/closed',
-            url: 'List and search recently closed tabs',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/closed ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: '/bookmarks',
-            url: 'Search within your bookmarks',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/bookmarks ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: '/tabs',
-            url: 'Search open tabs only',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/tabs ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: '/theme',
-            url: 'Change theme (glass, retro, catppuccin, dracula, alienblood, nord, gruvbox, tokyonight, solarized, rosepine)',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/theme ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: '/shortcut',
-            url: 'Change the keyboard shortcut that opens Flashback',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/shortcut';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: '/clear',
-            url: 'Clear all browsing history',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '/clear ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        },
-        {
-            title: 'Calculator (=)',
-            url: 'Type = followed by an expression (e.g. = 5+5)',
-            action: () => {
-                const input = document.getElementById('flashback-input');
-                if (input) {
-                    input.value = '= ';
-                    input.dispatchEvent(new Event('input'));
-                }
-            }
-        }
-    ];
+    const items = list.map((c) => ({
+        title: c.args ? `${c.command} ${c.args}` : c.command,
+        url: c.description,
+        source: 'command',
+        isCommand: true,
+        insertText: c.args ? `${c.command} ` : c.command,
+    }));
+
+    if (!q || q === '/' || q === '/help' || 'calc'.includes(q)) {
+        items.push({
+            title: '= <expression>',
+            url: 'Calculator, unit/duration converter, Unix timestamp, or hex/rgb color',
+            source: 'command',
+            isCommand: true,
+            insertText: '= ',
+        });
+    }
+
+    return items;
+}
+
+export function autocompleteCommand(rawQuery) {
+    const q = (rawQuery || '').trim().toLowerCase();
+    if (!q.startsWith('/') || q.includes(' ')) return null;
+    const match = COMMAND_DEFINITIONS.find((c) => c.command.startsWith(q) && c.command !== q);
+    if (!match) return null;
+    return match.args ? `${match.command} ` : match.command;
 }

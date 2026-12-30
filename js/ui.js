@@ -1,18 +1,25 @@
-// Uses the browser's own favicon cache via the "favicon" permission, so no
-// network requests are made for icons that aren't already cached locally.
-function getFaviconUrl(pageUrl) {
-    const url = new URL(chrome.runtime.getURL('/_favicon/'));
-    url.searchParams.set('pageUrl', pageUrl);
-    url.searchParams.set('size', '32');
-    return url.toString();
-}
+import { getFaviconUrl } from './browser.js';
+import { formatDisplayUrl, formatRelativeTime } from './utils.js';
 
-export function renderResults(results, resultsList, activateCallback, updateSelectionCallback) {
-    resultsList.innerHTML = '';
+const SOURCE_LABELS = {
+    tab: 'Tab',
+    bookmark: 'Bookmark',
+    history: 'History',
+    closed: 'Closed',
+    recall: 'Recall',
+    bang: 'Bang',
+    workspace: 'Workspace',
+    group: 'Group',
+    calc: 'Calc',
+    command: 'Command',
+};
 
-    if (results.length === 0) {
+export function renderResults(results, resultsList, activateCallback, updateSelectionCallback, { mode = 'results' } = {}) {
+    resultsList.textContent = '';
+
+    if (!results || results.length === 0) {
         const li = document.createElement('li');
-        li.textContent = 'No results found';
+        li.textContent = mode === 'actions' ? 'No actions available' : 'No results found';
         li.className = 'flashback-no-results';
         resultsList.appendChild(li);
         return;
@@ -20,65 +27,114 @@ export function renderResults(results, resultsList, activateCallback, updateSele
 
     results.forEach((item, index) => {
         const li = document.createElement('li');
-        li.dataset.index = index;
+        li.dataset.index = String(index);
         li.className = 'flashback-result-item';
+        if (item.danger) li.classList.add('danger');
 
-        // Command/utility results (theme switcher, calculator, /clear, ...)
-        // put a plain sentence in `url`, not an actual page address, so this
-        // also naturally excludes them from getting a favicon.
-        const isPageResult = typeof item.url === 'string' && /^https?:\/\//.test(item.url);
-        if (isPageResult) {
-            const favicon = document.createElement('img');
-            favicon.className = 'flashback-result-favicon';
-            favicon.src = item.favIconUrl || getFaviconUrl(item.url);
-            favicon.alt = '';
-            favicon.onerror = () => { favicon.style.visibility = 'hidden'; };
-            li.appendChild(favicon);
+        if (item.swatchColor) {
+            const swatch = document.createElement('span');
+            swatch.className = 'flashback-swatch';
+            swatch.style.backgroundColor = item.swatchColor;
+            li.appendChild(swatch);
+        } else if (typeof item.url === 'string' && /^https?:\/\//.test(item.url) && mode !== 'actions') {
+            const src = item.favIconUrl || getFaviconUrl(item.url);
+            if (src) {
+                const favicon = document.createElement('img');
+                favicon.className = 'flashback-result-favicon';
+                favicon.src = src;
+                favicon.alt = '';
+                favicon.onerror = () => { favicon.style.visibility = 'hidden'; };
+                li.appendChild(favicon);
+            }
         }
+
+        const body = document.createElement('div');
+        body.className = 'flashback-result-body';
+
+        const top = document.createElement('div');
+        top.className = 'flashback-result-top';
 
         const title = document.createElement('div');
         title.className = 'flashback-result-title';
         title.textContent = item.title || item.url || 'Untitled';
+        top.appendChild(title);
+        body.appendChild(top);
 
-        const url = document.createElement('div');
-        url.className = 'flashback-result-url';
-
-        if (item.action) {
-            url.textContent = item.url;
-        } else if (item.isTab) {
-            url.textContent = `Switch to Tab: ${item.url}`;
-            url.style.color = '#4ade80';
-        } else {
-            url.textContent = item.url;
+        if (item.snippet) {
+            const snippet = document.createElement('div');
+            snippet.className = 'flashback-result-snippet';
+            snippet.textContent = item.snippet;
+            body.appendChild(snippet);
         }
 
-        li.appendChild(title);
-        li.appendChild(url);
+        li.appendChild(body);
 
-        li.addEventListener('click', () => {
-            activateCallback(item);
-        });
+        const meta = document.createElement('div');
+        meta.className = 'flashback-result-meta';
 
-        li.addEventListener('mouseenter', () => {
-            updateSelectionCallback(index);
-        });
+        if (mode === 'actions') {
+            if (item.hint) {
+                const hint = document.createElement('span');
+                hint.className = 'flashback-action-hint';
+                hint.textContent = item.hint;
+                meta.appendChild(hint);
+            }
+        } else {
+            const urlText = document.createElement('div');
+            urlText.className = 'flashback-result-url';
+            if (item.action || item.isCommand || item.isCalc || item.isTabGroup || item.isClosedWindow || item.isWorkspace) {
+                urlText.textContent = item.url || '';
+                meta.appendChild(urlText);
+            } else if (item.lastVisitTime && !item.isTab && !item.snippet) {
+                urlText.textContent = formatDisplayUrl(item.url, 32);
+                meta.appendChild(urlText);
+                const rel = formatRelativeTime(item.lastVisitTime);
+                if (rel) {
+                    const timeEl = document.createElement('span');
+                    timeEl.className = 'flashback-result-time';
+                    timeEl.textContent = `· ${rel}`;
+                    meta.appendChild(timeEl);
+                }
+            } else {
+                urlText.textContent = formatDisplayUrl(item.url, 42);
+                meta.appendChild(urlText);
+            }
 
+            const sourceKey = item.isTab ? 'tab' : item.source;
+            if (sourceKey && SOURCE_LABELS[sourceKey] && sourceKey !== 'command') {
+                const badge = document.createElement('span');
+                badge.className = 'flashback-badge';
+                if (sourceKey === 'tab') badge.classList.add('flashback-badge-tab');
+                badge.textContent = item.audible && !item.muted ? 'Audio' : item.pinned ? 'Pinned' : SOURCE_LABELS[sourceKey];
+                meta.appendChild(badge);
+            }
+        }
+
+        li.appendChild(meta);
+
+        li.addEventListener('click', () => activateCallback(item));
+        li.addEventListener('mouseenter', () => updateSelectionCallback(index));
         resultsList.appendChild(li);
     });
 }
 
 export function updateSelectionDOM(index, resultsList) {
-    // Clear previous
     const previous = resultsList.querySelector('.selected');
-    if (previous) {
-        previous.classList.remove('selected');
-    }
+    if (previous) previous.classList.remove('selected');
 
-    if (index !== -1) {
+    if (index >= 0 && resultsList.children[index]) {
         const curr = resultsList.children[index];
-        if (curr) {
-            curr.classList.add('selected');
-            curr.scrollIntoView({ block: 'nearest' });
-        }
+        curr.classList.add('selected');
+        curr.scrollIntoView({ block: 'nearest' });
     }
+}
+
+export function showToast(toastEl, message, durationMs = 1500) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.add('visible');
+    clearTimeout(toastEl.__fbTimer);
+    toastEl.__fbTimer = setTimeout(() => {
+        toastEl.classList.remove('visible');
+    }, durationMs);
 }
