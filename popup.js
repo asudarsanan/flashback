@@ -17,6 +17,8 @@ import {
 } from './js/search.js';
 import { listWorkspaces, saveWorkspace, restoreWorkspace, deleteWorkspace, findWorkspace } from './js/workspaces.js';
 import { searchRecallPages } from './js/recall.js';
+import { planDeterministic, describeAction, executeActionPlan } from './js/ai-planner.js';
+import { generateActionPlan } from './js/ai-providers.js';
 import { handleCalculator, getHelpCommands, autocompleteCommand } from './js/commands.js';
 import { getActionsForItem } from './js/actions.js';
 import { renderResults, updateSelectionDOM, showToast } from './js/ui.js';
@@ -303,6 +305,74 @@ async function performSearch(query) {
         return;
     }
 
+    // 4.5 AI / Natural-Language Tab Actions (deterministic fast-path + opt-in local LLM)
+    if (rawQuery.startsWith('/ai')) {
+        setModePill('AI');
+        const instruction = rawQuery.slice(3).trim();
+        if (!instruction) {
+            showResults([
+                { title: 'Plan tab actions with /ai <instruction>', url: 'Examples: group github and mdn tabs as Dev · mute audible tabs · close youtube tabs', source: 'ai', isCommand: true, insertText: '/ai group github and mdn tabs as Dev' },
+                { title: 'group github and mdn tabs as Dev', url: 'Instant rule · preview before applying', source: 'command', isCommand: true, insertText: '/ai group github and mdn tabs as Dev' },
+                { title: 'mute audible tabs', url: 'Instant rule · preview before applying', source: 'command', isCommand: true, insertText: '/ai mute audible tabs' },
+                { title: 'close dupes', url: 'Instant rule · saves undo snapshot', source: 'command', isCommand: true, insertText: '/ai close dupes' },
+            ]);
+            return;
+        }
+
+        const liveTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
+        if (myRequestId !== requestId) return;
+
+        // Instant zero-LLM preview when a deterministic rule matches
+        const fastPlan = planDeterministic(instruction, liveTabs || []);
+        if (fastPlan) {
+            renderAiPlanPreview(fastPlan, liveTabs || []);
+            return;
+        }
+
+        const provider = settings?.ai?.provider || 'off';
+        if (provider === 'off') {
+            showResults([
+                {
+                    title: 'Enable Local AI in Settings for fuzzy commands',
+                    url: 'Try "group <keyword> tabs as <name>", "close <keyword> tabs", "mute audible tabs", or turn on Gemini Nano / Ollama',
+                    source: 'ai',
+                    isCommand: true,
+                    action: openSettingsPage,
+                },
+            ]);
+            return;
+        }
+
+        // Wait for explicit Enter before invoking the LLM (never call model on every keystroke)
+        showResults([
+            {
+                title: `Ask ${provider === 'builtin' ? 'Chrome Built-in AI' : settings.ai.model} to plan: "${instruction}"`,
+                url: 'Press Enter to generate a preview (nothing runs until you confirm)',
+                source: 'ai',
+                isCommand: true,
+                action: async () => {
+                    showResults([{ title: 'Thinking locally…', url: 'Preparing validated tab action preview', source: 'ai', isCommand: true }]);
+                    try {
+                        const plan = await generateActionPlan(instruction, liveTabs || [], settings.ai);
+                        renderAiPlanPreview(plan, liveTabs || []);
+                    } catch (err) {
+                        showResults([
+                            {
+                                title: 'Local AI error',
+                                url: err.message || 'Check your Local AI settings',
+                                source: 'ai',
+                                isCommand: true,
+                                danger: true,
+                                action: openSettingsPage,
+                            },
+                        ]);
+                    }
+                },
+            },
+        ]);
+        return;
+    }
+
     // 5. Workspaces
     if (rawQuery.startsWith('/save')) {
         setModePill('Workspace');
@@ -483,6 +553,55 @@ async function performSearch(query) {
     }
 
     showResults(results);
+}
+
+function renderAiPlanPreview(plan, liveTabs) {
+    if (!plan || !plan.actions || plan.actions.length === 0) {
+        const note = plan?.warnings?.[0] || 'Try phrasing more specifically, e.g. "group github tabs as Dev"';
+        showResults([
+            { title: plan?.summary || 'No applicable actions', url: note, source: 'ai', isCommand: true },
+        ]);
+        return;
+    }
+
+    const items = [];
+    const applyAll = async () => {
+        const outcome = await executeActionPlan(plan.actions, liveTabs);
+        const undoNote = outcome.undoWorkspace ? ` · Undo via /restore ${outcome.undoWorkspace.name}` : '';
+        showToast(toastEl, `${outcome.summary}${undoNote}`, 2800);
+        setInputAndRun('/tabs');
+    };
+
+    items.push({
+        title: `Apply: ${plan.summary}`,
+        url: `${plan.source === 'rules' ? 'Instant rule' : `Planned by ${plan.source}`} · Enter to apply · Esc to cancel`,
+        source: 'ai',
+        isCommand: true,
+        action: applyAll,
+    });
+
+    for (const action of plan.actions) {
+        const desc = describeAction(action, liveTabs);
+        items.push({
+            title: desc.title,
+            url: desc.subtitle,
+            source: 'ai',
+            isCommand: true,
+            danger: desc.danger,
+            action: applyAll,
+        });
+    }
+
+    for (const warning of plan.warnings || []) {
+        items.push({
+            title: warning,
+            url: 'Safety guard',
+            source: 'command',
+            isCommand: true,
+        });
+    }
+
+    showResults(items);
 }
 
 function openSettingsPage() {

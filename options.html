@@ -110,6 +110,43 @@
         </section>
 
         <section class="card">
+            <h2>Local AI Actions <span class="privacy-pill">Opt-in · On-Device</span></h2>
+            <p class="card-desc">Use <code>/ai &lt;instruction&gt;</code> to plan tab actions (group, close, mute, pin, save workspace) with preview-before-apply and automatic undo snapshots. Simple commands always run instantly without AI.</p>
+            <div class="row">
+                <div>
+                    <div class="row-label">AI backend</div>
+                    <div class="row-sub">Chrome Built-in AI runs natively on-device; Ollama/LM Studio require optional localhost permission.</div>
+                </div>
+                <select id="opt-ai-provider">
+                    <option value="off">Off (rules only)</option>
+                    <option value="builtin">Chrome Built-in AI (Gemini Nano)</option>
+                    <option value="ollama">Ollama (localhost:11434)</option>
+                    <option value="openai-compatible">OpenAI-compatible (LM Studio / llama.cpp)</option>
+                </select>
+            </div>
+            <div id="ai-server-fields" style="display: none;">
+                <div class="row">
+                    <div>
+                        <div class="row-label">Local server endpoint</div>
+                        <div class="row-sub">Restricted to <code>localhost</code> / <code>127.0.0.1</code> only.</div>
+                    </div>
+                    <input type="text" id="opt-ai-endpoint" style="width: 240px;" placeholder="http://127.0.0.1:11434">
+                </div>
+                <div class="row">
+                    <div>
+                        <div class="row-label">Model name</div>
+                        <div class="row-sub">e.g. <code>qwen2.5:3b</code> or <code>llama3.2:3b</code></div>
+                    </div>
+                    <input type="text" id="opt-ai-model" style="width: 240px;" placeholder="qwen2.5:3b">
+                </div>
+            </div>
+            <div class="btn-row">
+                <button class="btn" id="test-ai-btn" type="button">Test Connection</button>
+                <span class="row-sub" id="ai-status" style="align-self: center;"></span>
+            </div>
+        </section>
+
+        <section class="card">
             <h2>Excluded Domains</h2>
             <p class="card-desc">One domain per line (e.g. <code>bank.example.com</code>). Matches are hidden from search and skipped by Page Recall.</p>
             <textarea id="excluded-domains" placeholder="bank.example.com&#10;internal.corp"></textarea>

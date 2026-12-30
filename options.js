@@ -22,6 +22,11 @@ import {
     getRecallStats,
     clearRecallIndex,
 } from './js/recall.js';
+import {
+    requestLocalAiHostPermission,
+    removeLocalAiHostPermission,
+    testAiConnection,
+} from './js/ai-providers.js';
 
 const api = getApi();
 const banner = document.getElementById('status-banner');
@@ -40,6 +45,12 @@ const srcClosed = document.getElementById('src-closed');
 const optRecall = document.getElementById('opt-recall');
 const recallStats = document.getElementById('recall-stats');
 const clearRecallBtn = document.getElementById('clear-recall-btn');
+const optAiProvider = document.getElementById('opt-ai-provider');
+const aiServerFields = document.getElementById('ai-server-fields');
+const optAiEndpoint = document.getElementById('opt-ai-endpoint');
+const optAiModel = document.getElementById('opt-ai-model');
+const testAiBtn = document.getElementById('test-ai-btn');
+const aiStatus = document.getElementById('ai-status');
 const excludedTextarea = document.getElementById('excluded-domains');
 const saveExcludedBtn = document.getElementById('save-excluded-btn');
 const bangsList = document.getElementById('bangs-list');
@@ -132,7 +143,7 @@ async function renderWorkspaces() {
         row.className = 'list-item';
 
         const left = document.createElement('div');
-        left.textContent = `${ws.name} (${ws.tabs.length} tabs)`;
+        left.textContent = `${ws.name} (${ws.tabs.length} tab${ws.tabs.length === 1 ? '' : 's'})`;
 
         const actions = document.createElement('div');
         actions.className = 'btn-row';
@@ -186,6 +197,10 @@ function hydrateForm() {
     srcHistory.checked = settings.sources.history;
     srcClosed.checked = settings.sources.closed;
     optRecall.checked = settings.recallEnabled;
+    optAiProvider.value = settings.ai.provider;
+    optAiEndpoint.value = settings.ai.endpoint;
+    optAiModel.value = settings.ai.model;
+    aiServerFields.style.display = ['ollama', 'openai-compatible'].includes(settings.ai.provider) ? 'block' : 'none';
     excludedTextarea.value = settings.excludedDomains.join('\n');
     renderBangs();
 }
@@ -274,6 +289,46 @@ async function init() {
         await clearRecallIndex();
         await refreshRecallStats();
         toast('Recall index cleared');
+    });
+
+    optAiProvider.addEventListener('change', async () => {
+        const provider = optAiProvider.value;
+        const needsLocalhost = provider === 'ollama' || provider === 'openai-compatible';
+        if (needsLocalhost) {
+            const granted = await requestLocalAiHostPermission();
+            if (!granted) {
+                optAiProvider.value = settings.ai.provider;
+                toast('Localhost permission declined');
+                return;
+            }
+        } else {
+            await removeLocalAiHostPermission();
+        }
+        const defaultEndpoint = provider === 'openai-compatible' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:11434';
+        if (needsLocalhost && !optAiEndpoint.value.trim()) {
+            optAiEndpoint.value = defaultEndpoint;
+        }
+        settings = await saveSettings({ ai: { provider, endpoint: optAiEndpoint.value.trim() || defaultEndpoint } });
+        aiServerFields.style.display = needsLocalhost ? 'block' : 'none';
+        aiStatus.textContent = '';
+        toast(`AI backend: ${provider}`);
+    });
+
+    optAiEndpoint.addEventListener('change', async () => {
+        settings = await saveSettings({ ai: { endpoint: optAiEndpoint.value.trim() } });
+        toast('Saved AI endpoint');
+    });
+
+    optAiModel.addEventListener('change', async () => {
+        settings = await saveSettings({ ai: { model: optAiModel.value.trim() } });
+        toast('Saved AI model');
+    });
+
+    testAiBtn.addEventListener('click', async () => {
+        aiStatus.textContent = 'Checking…';
+        const res = await testAiConnection(settings.ai);
+        aiStatus.textContent = res.message;
+        toast(res.ok ? res.message : `AI check failed: ${res.message}`);
     });
 
     saveExcludedBtn.addEventListener('click', async () => {
