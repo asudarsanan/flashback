@@ -1,6 +1,12 @@
-// Local AI provider adapters: Chrome Built-in AI (Gemini Nano),
-// Ollama (localhost), and OpenAI-compatible local servers (LM Studio / llama.cpp).
-// Strictly opt-in and local-only by default.
+// AI provider adapters for Flashback /ai actions:
+// - Chrome Built-in AI (Gemini Nano, on-device)
+// - Ollama (localhost)
+// - OpenAI-compatible local servers (LM Studio / llama.cpp on localhost)
+// - Claude (Anthropic Messages API, BYO key stored only in storage.local)
+// - Gemini (Google Gemini REST API, BYO key stored only in storage.local)
+// - Antigravity (local bridge script backed by google-antigravity Python SDK)
+//
+// All providers are strictly opt-in and off by default.
 
 import { getApi, callApi } from './browser.js';
 import {
@@ -12,11 +18,33 @@ import {
 } from './ai-planner.js';
 
 export const LOCAL_AI_ORIGINS = ['http://localhost/*', 'http://127.0.0.1/*'];
+export const ANTHROPIC_ORIGINS = ['https://api.anthropic.com/*'];
+export const GEMINI_ORIGINS = ['https://generativelanguage.googleapis.com/*'];
+
+export const PROVIDER_DEFAULTS = {
+    off: { endpoint: '', model: '' },
+    builtin: { endpoint: '', model: 'gemini-nano' },
+    ollama: { endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b' },
+    'openai-compatible': { endpoint: 'http://127.0.0.1:1234', model: 'local-model' },
+    claude: { endpoint: 'https://api.anthropic.com', model: 'claude-haiku-4-5-20251001' },
+    gemini: { endpoint: 'https://generativelanguage.googleapis.com', model: 'gemini-2.5-flash' },
+    antigravity: { endpoint: 'http://127.0.0.1:17420', model: 'antigravity-sdk' },
+};
+
+export const PROVIDER_LABELS = {
+    off: 'Off (rules only)',
+    builtin: 'Chrome Built-in AI (Gemini Nano)',
+    ollama: 'Ollama (localhost)',
+    'openai-compatible': 'OpenAI-compatible (LM Studio / llama.cpp)',
+    claude: 'Claude (Anthropic API)',
+    gemini: 'Gemini (Google AI API)',
+    antigravity: 'Antigravity (Local SDK Bridge)',
+};
 
 export const DEFAULT_AI_SETTINGS = {
-    provider: 'off', // 'off' | 'builtin' | 'ollama' | 'openai-compatible'
-    endpoint: 'http://127.0.0.1:11434',
-    model: 'qwen2.5:3b',
+    provider: 'off',
+    endpoint: PROVIDER_DEFAULTS.ollama.endpoint,
+    model: PROVIDER_DEFAULTS.ollama.model,
 };
 
 export function isLocalEndpoint(rawUrl) {
@@ -31,31 +59,51 @@ export function isLocalEndpoint(rawUrl) {
     }
 }
 
-export async function hasLocalAiHostPermission() {
+export function getRequiredOriginsForProvider(provider) {
+    if (provider === 'ollama' || provider === 'openai-compatible' || provider === 'antigravity') {
+        return LOCAL_AI_ORIGINS;
+    }
+    if (provider === 'claude') return ANTHROPIC_ORIGINS;
+    if (provider === 'gemini') return GEMINI_ORIGINS;
+    return [];
+}
+
+export async function hasProviderHostPermission(provider) {
+    const origins = getRequiredOriginsForProvider(provider);
+    if (origins.length === 0) return true;
     const api = getApi();
     if (!api?.permissions?.contains) return false;
     try {
-        return await callApi(api.permissions.contains.bind(api.permissions), { origins: LOCAL_AI_ORIGINS });
+        return await callApi(api.permissions.contains.bind(api.permissions), { origins });
     } catch {
         return false;
     }
 }
 
-export async function requestLocalAiHostPermission() {
+export async function requestProviderHostPermission(provider) {
+    const origins = getRequiredOriginsForProvider(provider);
+    if (origins.length === 0) return true;
     const api = getApi();
     if (!api?.permissions?.request) return false;
-    return await callApi(api.permissions.request.bind(api.permissions), { origins: LOCAL_AI_ORIGINS });
+    return await callApi(api.permissions.request.bind(api.permissions), { origins });
 }
 
-export async function removeLocalAiHostPermission() {
+export async function removeProviderHostPermission(provider) {
+    const origins = getRequiredOriginsForProvider(provider);
+    if (origins.length === 0) return true;
     const api = getApi();
     if (!api?.permissions?.remove) return false;
     try {
-        return await callApi(api.permissions.remove.bind(api.permissions), { origins: LOCAL_AI_ORIGINS });
+        return await callApi(api.permissions.remove.bind(api.permissions), { origins });
     } catch {
         return false;
     }
 }
+
+// Backwards-compatible aliases
+export const hasLocalAiHostPermission = () => hasProviderHostPermission('ollama');
+export const requestLocalAiHostPermission = () => requestProviderHostPermission('ollama');
+export const removeLocalAiHostPermission = () => removeProviderHostPermission('ollama');
 
 export async function checkBuiltinAiAvailability() {
     try {
@@ -114,7 +162,7 @@ async function runBuiltinModel(instruction, liveTabs) {
 }
 
 async function runOllama(instruction, liveTabs, aiSettings) {
-    const base = (aiSettings.endpoint || DEFAULT_AI_SETTINGS.endpoint).replace(/\/+$/, '');
+    const base = (aiSettings.endpoint || PROVIDER_DEFAULTS.ollama.endpoint).replace(/\/+$/, '');
     if (!isLocalEndpoint(base)) {
         throw new Error('Only local endpoints (localhost / 127.0.0.1) are permitted for Ollama');
     }
@@ -122,7 +170,7 @@ async function runOllama(instruction, liveTabs, aiSettings) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            model: aiSettings.model || DEFAULT_AI_SETTINGS.model,
+            model: aiSettings.model || PROVIDER_DEFAULTS.ollama.model,
             stream: false,
             format: ACTION_PLAN_SCHEMA,
             options: { temperature: 0.1 },
@@ -132,15 +180,13 @@ async function runOllama(instruction, liveTabs, aiSettings) {
             ],
         }),
     });
-    if (!resp.ok) {
-        throw new Error(`Ollama returned HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(`Ollama returned HTTP ${resp.status}`);
     const data = await resp.json();
     return data?.message?.content || '';
 }
 
 async function runOpenAiCompatible(instruction, liveTabs, aiSettings) {
-    const base = (aiSettings.endpoint || 'http://127.0.0.1:1234').replace(/\/+$/, '');
+    const base = (aiSettings.endpoint || PROVIDER_DEFAULTS['openai-compatible'].endpoint).replace(/\/+$/, '');
     if (!isLocalEndpoint(base)) {
         throw new Error('Only local endpoints (localhost / 127.0.0.1) are permitted');
     }
@@ -149,7 +195,7 @@ async function runOpenAiCompatible(instruction, liveTabs, aiSettings) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            model: aiSettings.model || 'local-model',
+            model: aiSettings.model || PROVIDER_DEFAULTS['openai-compatible'].model,
             temperature: 0.1,
             messages: [
                 { role: 'system', content: buildSystemPrompt() },
@@ -157,26 +203,115 @@ async function runOpenAiCompatible(instruction, liveTabs, aiSettings) {
             ],
         }),
     });
-    if (!resp.ok) {
-        throw new Error(`Local LLM server returned HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(`Local LLM server returned HTTP ${resp.status}`);
     const data = await resp.json();
     return data?.choices?.[0]?.message?.content || '';
+}
+
+export function buildClaudeRequest(instruction, liveTabs, aiSettings, apiKey) {
+    if (!apiKey) throw new Error('Add your Anthropic API key in Settings');
+    const model = aiSettings?.model || PROVIDER_DEFAULTS.claude.model;
+    return {
+        url: 'https://api.anthropic.com/v1/messages',
+        init: {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01',
+                'anthropic-dangerous-direct-browser-access': 'true',
+            },
+            body: JSON.stringify({
+                model,
+                max_tokens: 1024,
+                temperature: 0,
+                system: buildSystemPrompt(),
+                messages: [
+                    { role: 'user', content: buildUserPrompt(instruction, liveTabs) },
+                ],
+            }),
+        },
+    };
+}
+
+async function runClaude(instruction, liveTabs, aiSettings, apiKeys) {
+    const { url, init } = buildClaudeRequest(instruction, liveTabs, aiSettings, apiKeys?.claude);
+    const resp = await fetch(url, init);
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(`Claude API HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+    }
+    const data = await resp.json();
+    const block = (data?.content || []).find((b) => b.type === 'text');
+    return block?.text || '';
+}
+
+export function buildGeminiRequest(instruction, liveTabs, aiSettings, apiKey) {
+    if (!apiKey) throw new Error('Add your Google Gemini API key in Settings');
+    const model = encodeURIComponent(aiSettings?.model || PROVIDER_DEFAULTS.gemini.model);
+    return {
+        url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        init: {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+                system_instruction: { parts: [{ text: buildSystemPrompt() }] },
+                contents: [
+                    { role: 'user', parts: [{ text: buildUserPrompt(instruction, liveTabs) }] },
+                ],
+                generationConfig: {
+                    temperature: 0,
+                    responseMimeType: 'application/json',
+                },
+            }),
+        },
+    };
+}
+
+async function runGemini(instruction, liveTabs, aiSettings, apiKeys) {
+    const { url, init } = buildGeminiRequest(instruction, liveTabs, aiSettings, apiKeys?.gemini);
+    const resp = await fetch(url, init);
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(`Gemini API HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+    }
+    const data = await resp.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+async function runAntigravityBridge(instruction, liveTabs, aiSettings) {
+    const base = (aiSettings.endpoint || PROVIDER_DEFAULTS.antigravity.endpoint).replace(/\/+$/, '');
+    if (!isLocalEndpoint(base)) {
+        throw new Error('Antigravity bridge must run locally (localhost / 127.0.0.1)');
+    }
+    const resp = await fetch(`${base}/v1/plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            instruction,
+            system: buildSystemPrompt(),
+            tabs: sanitizeTabsForModel(liveTabs),
+        }),
+    });
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(`Antigravity bridge HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+    }
+    const data = await resp.json();
+    return typeof data?.plan === 'string' ? data.plan : (data?.plan || data);
 }
 
 /**
  * Generates a validated, preview-ready action plan for `/ai <instruction>`.
  * Always tries the zero-LLM deterministic fast-path first.
  */
-export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = DEFAULT_AI_SETTINGS) {
+export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = DEFAULT_AI_SETTINGS, apiKeys = {}) {
     const instruction = (rawInstruction || '').trim();
     if (!instruction) {
-        return {
-            source: 'rules',
-            summary: 'Type a tab command',
-            actions: [],
-            warnings: [],
-        };
+        return { source: 'rules', summary: 'Type a tab command', actions: [], warnings: [] };
     }
 
     // 1. Instant deterministic fast-path (works even with AI set to 'off')
@@ -187,7 +322,7 @@ export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = 
     if (provider === 'off') {
         return {
             source: 'off',
-            summary: 'Enable a local AI backend in Settings for fuzzy commands',
+            summary: 'Enable an AI backend in Settings for fuzzy commands',
             actions: [],
             warnings: ['Direct commands like "group github tabs as Dev", "close youtube tabs", "mute audible tabs", and "close dupes" already work without AI.'],
         };
@@ -201,6 +336,12 @@ export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = 
         rawOutput = await runOllama(instruction, liveTabs, aiSettings);
     } else if (provider === 'openai-compatible') {
         rawOutput = await runOpenAiCompatible(instruction, liveTabs, aiSettings);
+    } else if (provider === 'claude') {
+        rawOutput = await runClaude(instruction, liveTabs, aiSettings, apiKeys);
+    } else if (provider === 'gemini') {
+        rawOutput = await runGemini(instruction, liveTabs, aiSettings, apiKeys);
+    } else if (provider === 'antigravity') {
+        rawOutput = await runAntigravityBridge(instruction, liveTabs, aiSettings);
     } else {
         throw new Error(`Unknown AI provider: ${provider}`);
     }
@@ -208,18 +349,51 @@ export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = 
     return validateActionPlan(rawOutput, liveTabs, { allowProtected, source: provider });
 }
 
-export async function testAiConnection(aiSettings = DEFAULT_AI_SETTINGS) {
+export async function testAiConnection(aiSettings = DEFAULT_AI_SETTINGS, apiKeys = {}) {
     const provider = aiSettings?.provider || 'off';
     if (provider === 'off') return { ok: false, message: 'AI Actions are turned off' };
+
     if (provider === 'builtin') {
         const status = await checkBuiltinAiAvailability();
         const ok = status === 'available' || status === 'readily' || status === 'downloadable';
         return { ok, message: `Chrome Built-in AI: ${status}` };
     }
-    const base = (aiSettings.endpoint || DEFAULT_AI_SETTINGS.endpoint).replace(/\/+$/, '');
+
+    if (provider === 'claude') {
+        if (!apiKeys?.claude) return { ok: false, message: 'Enter your Anthropic API key first' };
+        try {
+            const resp = await fetch('https://api.anthropic.com/v1/models', {
+                headers: {
+                    'x-api-key': apiKeys.claude,
+                    'anthropic-version': '2023-06-01',
+                    'anthropic-dangerous-direct-browser-access': 'true',
+                },
+            });
+            if (!resp.ok) return { ok: false, message: `Claude API HTTP ${resp.status}` };
+            return { ok: true, message: 'Connected to Claude (Anthropic API)' };
+        } catch (err) {
+            return { ok: false, message: err.message || 'Claude connection failed' };
+        }
+    }
+
+    if (provider === 'gemini') {
+        if (!apiKeys?.gemini) return { ok: false, message: 'Enter your Google Gemini API key first' };
+        try {
+            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+                headers: { 'x-goog-api-key': apiKeys.gemini },
+            });
+            if (!resp.ok) return { ok: false, message: `Gemini API HTTP ${resp.status}` };
+            return { ok: true, message: 'Connected to Gemini (Google AI API)' };
+        } catch (err) {
+            return { ok: false, message: err.message || 'Gemini connection failed' };
+        }
+    }
+
+    const base = (aiSettings.endpoint || PROVIDER_DEFAULTS[provider]?.endpoint || '').replace(/\/+$/, '');
     if (!isLocalEndpoint(base)) {
         return { ok: false, message: 'Only localhost / 127.0.0.1 endpoints are allowed' };
     }
+
     try {
         if (provider === 'ollama') {
             const resp = await fetch(`${base}/api/tags`);
@@ -227,6 +401,11 @@ export async function testAiConnection(aiSettings = DEFAULT_AI_SETTINGS) {
             const data = await resp.json();
             const count = Array.isArray(data?.models) ? data.models.length : 0;
             return { ok: true, message: `Connected to Ollama (${count} model${count === 1 ? '' : 's'})` };
+        }
+        if (provider === 'antigravity') {
+            const resp = await fetch(`${base}/health`);
+            if (!resp.ok) return { ok: false, message: `Antigravity bridge HTTP ${resp.status}` };
+            return { ok: true, message: 'Connected to Antigravity local bridge' };
         }
         const url = base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`;
         const resp = await fetch(url);

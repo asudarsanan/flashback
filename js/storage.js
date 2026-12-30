@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS = {
     overlayEnabled: true,
     recallEnabled: false,
     ai: {
-        provider: 'off', // 'off' | 'builtin' | 'ollama' | 'openai-compatible'
+        provider: 'off', // 'off' | 'builtin' | 'ollama' | 'openai-compatible' | 'claude' | 'gemini' | 'antigravity'
         endpoint: 'http://127.0.0.1:11434',
         model: 'qwen2.5:3b',
     },
@@ -128,7 +128,7 @@ export function mergeSettings(raw = {}) {
         ? Math.min(3650, Math.max(1, raw.historyDays))
         : DEFAULT_SETTINGS.historyDays;
 
-    const validAiProviders = new Set(['off', 'builtin', 'ollama', 'openai-compatible']);
+    const validAiProviders = new Set(['off', 'builtin', 'ollama', 'openai-compatible', 'claude', 'gemini', 'antigravity']);
     const rawAi = raw.ai && typeof raw.ai === 'object' ? raw.ai : {};
     const ai = {
         provider: validAiProviders.has(rawAi.provider) ? rawAi.provider : DEFAULT_SETTINGS.ai.provider,
@@ -225,4 +225,26 @@ export async function importAllSettings(payload) {
 export function resetMemoryStorageForTests() {
     memorySync.clear();
     memoryLocal.clear();
+}
+
+// API keys are kept strictly in storage.local (never synced or exported in JSON backups).
+const AI_KEYS_STORAGE_KEY = 'aiApiKeys';
+
+export async function loadAiKeys() {
+    const data = await storageGet('local', [AI_KEYS_STORAGE_KEY]);
+    const raw = data[AI_KEYS_STORAGE_KEY] && typeof data[AI_KEYS_STORAGE_KEY] === 'object' ? data[AI_KEYS_STORAGE_KEY] : {};
+    return {
+        claude: typeof raw.claude === 'string' ? raw.claude : '',
+        gemini: typeof raw.gemini === 'string' ? raw.gemini : '',
+    };
+}
+
+export async function saveAiKeys(partial = {}) {
+    const current = await loadAiKeys();
+    const next = {
+        claude: typeof partial.claude === 'string' ? partial.claude.trim() : current.claude,
+        gemini: typeof partial.gemini === 'string' ? partial.gemini.trim() : current.gemini,
+    };
+    await storageSet('local', { [AI_KEYS_STORAGE_KEY]: next });
+    return next;
 }
