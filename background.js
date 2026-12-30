@@ -198,7 +198,7 @@ async function handleActionClick(tab) {
     try {
         const iframeUrl = api.runtime.getURL('popup.html');
         const nonce = generateNonce();
-        const useGlassBackdrop = settings.theme === 'glass';
+        const useGlassBackdrop = true; // Blur host page subtly behind glass and translucent dev themes
         await callApi(api.scripting.executeScript.bind(api.scripting), {
             target: { tabId: tab.id },
             func: injectOrToggleOverlay,

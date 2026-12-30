@@ -1,7 +1,7 @@
 import { getApi, callApi, getShortcutsPageUrl } from './js/browser.js';
 import { debounce, parseDomainFilter, normalizeUrl, isSafeNavigableUrl } from './js/utils.js';
 import { loadSettings, loadAiKeys } from './js/storage.js';
-import { applyTheme, setTheme, getAvailableThemes, THEME_LABELS } from './js/theme.js';
+import { applyTheme, setTheme, getAvailableThemes, THEME_LABELS, THEME_SWATCHES } from './js/theme.js';
 import { recordSelection } from './js/frecency.js';
 import { matchBang, listBangResults } from './js/bangs.js';
 import {
@@ -494,6 +494,7 @@ async function performSearch(query) {
             source: 'command',
             isCommand: true,
             previewTheme: t,
+            swatchColor: THEME_SWATCHES[t] || '#0a84ff',
             action: async () => {
                 committedTheme = await setTheme(t, document.documentElement);
                 settings.theme = committedTheme;

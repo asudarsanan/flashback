@@ -29,6 +29,20 @@ export const THEME_LABELS = {
     custom: 'Custom',
 };
 
+export const THEME_SWATCHES = {
+    glass: 'linear-gradient(135deg, #5eb0ff, #0a84ff)',
+    retro: '#1eff6e',
+    catppuccin: '#cba6f7',
+    dracula: '#ff79c6',
+    alienblood: '#00d2b4',
+    nord: '#88c0d0',
+    gruvbox: '#fe8019',
+    tokyonight: '#7aa2f7',
+    solarized: '#2aa198',
+    rosepine: '#ebbcba',
+    custom: 'linear-gradient(135deg, #f472b6, #60a5fa)',
+};
+
 // Allowlist of CSS custom properties permitted inside user-imported custom theme JSON.
 const ALLOWED_CSS_VARS = new Set([
     '--font-family',
@@ -41,6 +55,7 @@ const ALLOWED_CSS_VARS = new Set([
     '--glass-sheen',
     '--glass-shine',
     '--glass-shine-opacity',
+    '--glass-rim',
     '--focus-glow',
     '--input-color',
     '--input-placeholder',

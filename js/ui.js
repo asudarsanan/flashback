@@ -35,7 +35,7 @@ export function renderResults(results, resultsList, activateCallback, updateSele
         if (item.swatchColor) {
             const swatch = document.createElement('span');
             swatch.className = 'flashback-swatch';
-            swatch.style.backgroundColor = item.swatchColor;
+            swatch.style.background = item.swatchColor;
             li.appendChild(swatch);
         } else if (typeof item.url === 'string' && /^https?:\/\//.test(item.url) && mode !== 'actions') {
             const src = item.favIconUrl || getFaviconUrl(item.url);

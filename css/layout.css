@@ -76,6 +76,19 @@ body.mode-standalone #flashback-overlay {
     animation: flashback-glass-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Specular top rim hairline across the curved edge */
+.flashback-search-row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--glass-rim, none);
+    pointer-events: none;
+    z-index: 5;
+}
+
 body.mode-popup #flashback-container {
     border-radius: 0;
     border: none;
@@ -191,7 +204,7 @@ body.mode-standalone #flashback-container {
 }
 
 .flashback-result-item {
-    margin: 1px var(--item-inline-margin, 8px);
+    margin: 2px var(--item-inline-margin, 8px);
     padding: 9px calc(18px - var(--item-inline-margin, 8px));
     border-radius: var(--item-radius, 10px);
     cursor: pointer;
@@ -200,7 +213,6 @@ body.mode-standalone #flashback-container {
     gap: 11px;
     position: relative;
     border-bottom: var(--item-border-bottom, none);
-    transition: background 0.1s ease;
 }
 
 .flashback-result-item.selected,
