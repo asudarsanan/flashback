@@ -140,16 +140,46 @@ export function buildUserPrompt(instruction, liveTabs) {
     return `Instruction: ${instruction}\n\nOpen tabs (JSON):\n${JSON.stringify(safeTabs)}`;
 }
 
+async function extractHttpErrorMessage(resp, label) {
+    const raw = await resp.text().catch(() => '');
+    if (raw) {
+        try {
+            const parsed = JSON.parse(raw);
+            const msg = typeof parsed?.error === 'string'
+                ? parsed.error
+                : parsed?.error?.message || parsed?.message || '';
+            if (msg) return `${label}: ${String(msg).slice(0, 140)}`;
+        } catch {
+            return `${label} (HTTP ${resp.status}): ${raw.slice(0, 120)}`;
+        }
+    }
+    return `${label} returned HTTP ${resp.status}`;
+}
+
 async function runBuiltinModel(instruction, liveTabs) {
     const sys = buildSystemPrompt();
     const user = buildUserPrompt(instruction, liveTabs);
     let session = null;
     try {
         if (typeof globalThis.LanguageModel?.create === 'function') {
-            session = await globalThis.LanguageModel.create({
-                initialPrompts: [{ role: 'system', content: sys }],
-            });
-            return await session.prompt(user, { responseConstraint: ACTION_PLAN_SCHEMA });
+            if (typeof globalThis.LanguageModel.availability === 'function') {
+                const status = await globalThis.LanguageModel.availability();
+                if (status === 'unavailable' || status === 'no') {
+                    throw new Error('Chrome Built-in AI is unavailable on this device/browser');
+                }
+            }
+            try {
+                session = await globalThis.LanguageModel.create({
+                    initialPrompts: [{ role: 'system', content: sys }],
+                });
+            } catch {
+                session = await globalThis.LanguageModel.create({ systemPrompt: sys });
+            }
+            try {
+                return await session.prompt(user, { responseConstraint: ACTION_PLAN_SCHEMA });
+            } catch {
+                return await session.prompt(user);
+            }
         }
         if (typeof globalThis.ai?.languageModel?.create === 'function') {
             session = await globalThis.ai.languageModel.create({ systemPrompt: sys });
@@ -166,21 +196,28 @@ async function runOllama(instruction, liveTabs, aiSettings) {
     if (!isLocalEndpoint(base)) {
         throw new Error('Only local endpoints (localhost / 127.0.0.1) are permitted for Ollama');
     }
-    const resp = await fetch(`${base}/api/chat`, {
+    const payloadBase = {
+        model: aiSettings.model || PROVIDER_DEFAULTS.ollama.model,
+        stream: false,
+        options: { temperature: 0.1 },
+        messages: [
+            { role: 'system', content: buildSystemPrompt() },
+            { role: 'user', content: buildUserPrompt(instruction, liveTabs) },
+        ],
+    };
+    const send = (format) => fetch(`${base}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            model: aiSettings.model || PROVIDER_DEFAULTS.ollama.model,
-            stream: false,
-            format: ACTION_PLAN_SCHEMA,
-            options: { temperature: 0.1 },
-            messages: [
-                { role: 'system', content: buildSystemPrompt() },
-                { role: 'user', content: buildUserPrompt(instruction, liveTabs) },
-            ],
-        }),
+        body: JSON.stringify({ ...payloadBase, format }),
     });
-    if (!resp.ok) throw new Error(`Ollama returned HTTP ${resp.status}`);
+    let resp = await send(ACTION_PLAN_SCHEMA);
+    // Older Ollama builds or certain models return HTTP 400 on strict JSON schema objects
+    if (resp.status === 400) {
+        resp = await send('json');
+    }
+    if (!resp.ok) {
+        throw new Error(await extractHttpErrorMessage(resp, 'Ollama'));
+    }
     const data = await resp.json();
     return data?.message?.content || '';
 }
@@ -203,7 +240,9 @@ async function runOpenAiCompatible(instruction, liveTabs, aiSettings) {
             ],
         }),
     });
-    if (!resp.ok) throw new Error(`Local LLM server returned HTTP ${resp.status}`);
+    if (!resp.ok) {
+        throw new Error(await extractHttpErrorMessage(resp, 'Local LLM server'));
+    }
     const data = await resp.json();
     return data?.choices?.[0]?.message?.content || '';
 }
@@ -238,8 +277,7 @@ async function runClaude(instruction, liveTabs, aiSettings, apiKeys) {
     const { url, init } = buildClaudeRequest(instruction, liveTabs, aiSettings, apiKeys?.claude);
     const resp = await fetch(url, init);
     if (!resp.ok) {
-        const text = await resp.text().catch(() => '');
-        throw new Error(`Claude API HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+        throw new Error(await extractHttpErrorMessage(resp, 'Claude API'));
     }
     const data = await resp.json();
     const block = (data?.content || []).find((b) => b.type === 'text');
@@ -275,8 +313,7 @@ async function runGemini(instruction, liveTabs, aiSettings, apiKeys) {
     const { url, init } = buildGeminiRequest(instruction, liveTabs, aiSettings, apiKeys?.gemini);
     const resp = await fetch(url, init);
     if (!resp.ok) {
-        const text = await resp.text().catch(() => '');
-        throw new Error(`Gemini API HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+        throw new Error(await extractHttpErrorMessage(resp, 'Gemini API'));
     }
     const data = await resp.json();
     return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -297,8 +334,7 @@ async function runAntigravityBridge(instruction, liveTabs, aiSettings) {
         }),
     });
     if (!resp.ok) {
-        const text = await resp.text().catch(() => '');
-        throw new Error(`Antigravity bridge HTTP ${resp.status}${text ? `: ${text.slice(0, 120)}` : ''}`);
+        throw new Error(await extractHttpErrorMessage(resp, 'Antigravity bridge'));
     }
     const data = await resp.json();
     return typeof data?.plan === 'string' ? data.plan : (data?.plan || data);
@@ -324,8 +360,15 @@ export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = 
             source: 'off',
             summary: 'Enable an AI backend in Settings for fuzzy commands',
             actions: [],
-            warnings: ['Direct commands like "group github tabs as Dev", "close youtube tabs", "mute audible tabs", and "close dupes" already work without AI.'],
+            warnings: ['Direct commands like "close tab", "group github tabs as Dev", "group tabs by domain", "mute audible tabs", and "close dupes" already work without AI.'],
         };
+    }
+
+    if (getRequiredOriginsForProvider(provider).length > 0 && getApi()?.permissions?.contains) {
+        const permitted = await hasProviderHostPermission(provider);
+        if (!permitted) {
+            throw new Error(`Permission missing for ${PROVIDER_LABELS[provider] || provider}. Open Settings and click Save to grant access.`);
+        }
     }
 
     const allowProtected = /\b(including|even|also)\s+(pinned|active)|--force\b/i.test(instruction);
@@ -346,7 +389,16 @@ export async function generateActionPlan(rawInstruction, liveTabs, aiSettings = 
         throw new Error(`Unknown AI provider: ${provider}`);
     }
 
-    return validateActionPlan(rawOutput, liveTabs, { allowProtected, source: provider });
+    try {
+        return validateActionPlan(rawOutput, liveTabs, { allowProtected, source: provider });
+    } catch {
+        return {
+            source: provider,
+            summary: 'Model did not return a valid tab plan',
+            actions: [],
+            warnings: ['Try rephrasing (e.g. "group tabs by domain") or switch to a larger model in Settings.'],
+        };
+    }
 }
 
 export async function testAiConnection(aiSettings = DEFAULT_AI_SETTINGS, apiKeys = {}) {

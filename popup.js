@@ -311,21 +311,46 @@ async function performSearch(query) {
         const instruction = rawQuery.slice(3).trim();
         if (!instruction) {
             showResults([
-                { title: 'Plan tab actions with /ai <instruction>', url: 'Examples: group github and mdn tabs as Dev · mute audible tabs · close youtube tabs', source: 'ai', isCommand: true, insertText: '/ai group github and mdn tabs as Dev' },
-                { title: 'group github and mdn tabs as Dev', url: 'Instant rule · preview before applying', source: 'command', isCommand: true, insertText: '/ai group github and mdn tabs as Dev' },
+                { title: 'Plan tab actions with /ai <instruction>', url: 'Instant rules work with zero AI · typos like "clode tab" auto-correct', source: 'ai', isCommand: true, insertText: '/ai group tabs by domain' },
+                { title: 'group tabs by domain', url: 'Instant rule · groups every domain with 2+ tabs', source: 'command', isCommand: true, insertText: '/ai group tabs by domain' },
+                { title: 'close other tabs', url: 'Instant rule · keeps active & pinned tabs, saves undo snapshot', source: 'command', isCommand: true, insertText: '/ai close other tabs' },
                 { title: 'mute audible tabs', url: 'Instant rule · preview before applying', source: 'command', isCommand: true, insertText: '/ai mute audible tabs' },
                 { title: 'close dupes', url: 'Instant rule · saves undo snapshot', source: 'command', isCommand: true, insertText: '/ai close dupes' },
             ]);
             return;
         }
 
-        const liveTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
+        const rawTabs = api?.tabs?.query ? await callApi(api.tabs.query.bind(api.tabs), {}) : [];
+        if (myRequestId !== requestId) return;
+
+        // Exclude Flashback's own popup/options windows so /ai never targets itself
+        const extPrefix = api?.runtime?.getURL ? api.runtime.getURL('') : '';
+        const liveTabs = (rawTabs || []).filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix));
+
+        // Mark tabs in the user's current/host browser window for "this tab" / "other tabs"
+        if (api?.tabs?.query && liveTabs.length > 0) {
+            try {
+                const winTabs = await callApi(api.tabs.query.bind(api.tabs), { currentWindow: true });
+                const currentWinIds = new Set(
+                    (winTabs || [])
+                        .filter((t) => !extPrefix || !String(t.url || '').startsWith(extPrefix))
+                        .map((t) => t.id)
+                );
+                if (currentWinIds.size > 0) {
+                    for (const t of liveTabs) {
+                        if (currentWinIds.has(t.id)) t._currentWindow = true;
+                    }
+                }
+            } catch {
+                // Ignore if currentWindow query isn't supported
+            }
+        }
         if (myRequestId !== requestId) return;
 
         // Instant zero-LLM preview when a deterministic rule matches
-        const fastPlan = planDeterministic(instruction, liveTabs || []);
+        const fastPlan = planDeterministic(instruction, liveTabs);
         if (fastPlan) {
-            renderAiPlanPreview(fastPlan, liveTabs || []);
+            renderAiPlanPreview(fastPlan, liveTabs);
             return;
         }
 
@@ -333,9 +358,15 @@ async function performSearch(query) {
         if (provider === 'off') {
             showResults([
                 {
-                    title: 'Enable Local AI in Settings for fuzzy commands',
-                    url: 'Try "group <keyword> tabs as <name>", "close <keyword> tabs", "mute audible tabs", or turn on Gemini Nano / Ollama',
+                    title: `No instant rule for "${instruction}"`,
+                    url: 'Try "close tab", "close other tabs", "group tabs by domain", "group <site> tabs as <name>", or "mute audible tabs"',
                     source: 'ai',
+                    isCommand: true,
+                },
+                {
+                    title: 'Open AI Settings for fuzzy commands',
+                    url: 'Connect Gemini Nano, Ollama, Claude, Gemini, or Antigravity for natural-language tab planning',
+                    source: 'command',
                     isCommand: true,
                     action: openSettingsPage,
                 },
@@ -354,13 +385,16 @@ async function performSearch(query) {
                 source: 'ai',
                 isCommand: true,
                 action: async () => {
+                    const activeReqId = requestId;
                     const isLocal = ['builtin', 'ollama', 'openai-compatible', 'antigravity'].includes(provider);
                     showResults([{ title: isLocal ? 'Thinking locally…' : `Asking ${PROVIDER_LABELS[provider] || provider}…`, url: 'Preparing validated tab action preview', source: 'ai', isCommand: true }]);
                     try {
                         const apiKeys = await loadAiKeys();
-                        const plan = await generateActionPlan(instruction, liveTabs || [], settings.ai, apiKeys);
-                        renderAiPlanPreview(plan, liveTabs || []);
+                        const plan = await generateActionPlan(instruction, liveTabs, settings.ai, apiKeys);
+                        if (activeReqId !== requestId) return;
+                        renderAiPlanPreview(plan, liveTabs);
                     } catch (err) {
+                        if (activeReqId !== requestId) return;
                         showResults([
                             {
                                 title: 'AI action error',
@@ -369,6 +403,13 @@ async function performSearch(query) {
                                 isCommand: true,
                                 danger: true,
                                 action: openSettingsPage,
+                            },
+                            {
+                                title: 'Try instant rule: group tabs by domain',
+                                url: 'Works offline without an AI backend',
+                                source: 'command',
+                                isCommand: true,
+                                insertText: '/ai group tabs by domain',
                             },
                         ]);
                     }
@@ -578,9 +619,12 @@ function renderAiPlanPreview(plan, liveTabs) {
         setInputAndRun('/tabs');
     };
 
+    const sourceNote = plan.source === 'rules' ? 'Instant rule' : `Planned by ${plan.source}`;
+    const typoNote = plan.interpretedFrom ? `Interpreted "${plan.interpretedFrom}" → "${plan.interpretedAs}" · ` : '';
+
     items.push({
         title: `Apply: ${plan.summary}`,
-        url: `${plan.source === 'rules' ? 'Instant rule' : `Planned by ${plan.source}`} · Enter to apply · Esc to cancel`,
+        url: `${typoNote}${sourceNote} · Enter to apply · Esc to cancel`,
         source: 'ai',
         isCommand: true,
         action: applyAll,

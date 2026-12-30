@@ -6,12 +6,14 @@ import {
     parseModelJson,
     validateActionPlan,
     describeAction,
+    executeActionPlan,
 } from '../js/ai-planner.js';
 import {
     isLocalEndpoint,
     getRequiredOriginsForProvider,
     buildClaudeRequest,
     buildGeminiRequest,
+    generateActionPlan,
 } from '../js/ai-providers.js';
 import {
     loadAiKeys,
@@ -107,6 +109,75 @@ describe('deterministic fast-path planner', () => {
         assert.equal(planDeterministic('close distracting tabs', MOCK_TABS), null);
     });
 
+    it('handles typos, bare active-tab commands, relative closes, and domain auto-grouping', () => {
+        const tabs = [
+            { id: 10, windowId: 1, index: 0, title: 'Docs', url: 'https://github.com/a', pinned: true, active: false },
+            { id: 11, windowId: 1, index: 1, title: 'PR #12', url: 'https://github.com/b', pinned: false, active: true, _currentWindow: true },
+            { id: 12, windowId: 1, index: 2, title: 'Video', url: 'https://youtube.com/watch?v=1', pinned: false, active: false, audible: true, mutedInfo: { muted: false } },
+            { id: 13, windowId: 1, index: 3, title: 'Music', url: 'https://youtube.com/watch?v=2', pinned: false, active: false },
+            { id: 14, windowId: 2, index: 0, title: 'Other Win', url: 'https://example.com', pinned: false, active: true },
+        ];
+
+        // Exact user bug: "/ai clode tab"
+        const clodePlan = planDeterministic('clode tab', tabs);
+        assert.equal(clodePlan?.actions[0].type, 'close_tabs');
+        assert.deepEqual(clodePlan?.actions[0].tabIds, [11]);
+        assert.equal(clodePlan?.interpretedFrom, 'clode tab');
+        assert.equal(clodePlan?.interpretedAs, 'close tab');
+
+        // Pinned active tab still protected unless forced
+        const pinnedActivePlan = planDeterministic('close this tab', MOCK_TABS);
+        assert.equal(pinnedActivePlan?.actions.length, 0);
+        assert.ok(pinnedActivePlan?.warnings.some((w) => w.includes('Protected')));
+
+        // Verb typos & optional "tabs"
+        assert.deepEqual(planDeterministic('mte audible tabs', tabs)?.actions[0].tabIds, [12]);
+        assert.deepEqual(planDeterministic('grp github tabs as Dev', tabs)?.actions[0].tabIds, [10, 11]);
+        assert.deepEqual(planDeterministic('please clode youtube', tabs)?.actions[0].tabIds, [12, 13]);
+
+        // Keyword typo fallback (unprotected tabs close; pinned/active stay protected)
+        assert.deepEqual(planDeterministic('close youtbue tabs', tabs)?.actions[0].tabIds, [12, 13]);
+        const protectedTypo = planDeterministic('close githbu tabs', tabs);
+        assert.equal(protectedTypo?.actions.length, 0);
+        assert.ok(protectedTypo?.warnings.some((w) => w.includes('Protected 2')));
+
+        // Relative closes scoped to current window
+        assert.deepEqual(planDeterministic('close other tabs', tabs)?.actions[0].tabIds, [12, 13]);
+        assert.deepEqual(planDeterministic('close tabs to the right', tabs)?.actions[0].tabIds, [12, 13]);
+        assert.deepEqual(planDeterministic('close all tabs except youtube', tabs)?.actions.length, 0);
+
+        // Domain auto-grouping without LLM
+        const domainPlan = planDeterministic('group tabs by domain', tabs);
+        assert.equal(domainPlan?.actions.length, 2);
+        assert.deepEqual(domainPlan?.actions.map((a) => a.title).sort(), ['Github', 'Youtube']);
+    });
+
+    it('groups tabs per window so cross-window group_tabs never crashes', async () => {
+        const calls = [];
+        const prevChrome = globalThis.chrome;
+        globalThis.chrome = {
+            runtime: {},
+            tabs: {
+                group: async (opts) => { calls.push(opts); return calls.length; },
+            },
+            tabGroups: {
+                update: async () => {},
+            },
+        };
+        try {
+            const crossTabs = [
+                { id: 1, windowId: 1, title: 'A', url: 'https://github.com/a' },
+                { id: 2, windowId: 2, title: 'B', url: 'https://github.com/b' },
+            ];
+            await executeActionPlan([{ type: 'group_tabs', tabIds: [1, 2], title: 'Dev', color: 'blue' }], crossTabs);
+            assert.equal(calls.length, 2);
+            assert.deepEqual(calls[0].tabIds, [1]);
+            assert.deepEqual(calls[1].tabIds, [2]);
+        } finally {
+            globalThis.chrome = prevChrome;
+        }
+    });
+
     it('formats crisp preview descriptions for actions', () => {
         const desc = describeAction({ type: 'group_tabs', tabIds: [1, 2], title: 'Dev', color: 'blue' }, MOCK_TABS);
         assert.equal(desc.title, 'Group 2 tabs as "Dev" (blue)');
@@ -150,5 +221,67 @@ describe('Claude, Gemini, and Antigravity providers', () => {
         const backup = await exportAllSettings();
         assert.ok(!JSON.stringify(backup).includes('sk-ant-secret'));
         assert.ok(!JSON.stringify(backup).includes('AIza-secret'));
+    });
+
+    it('retries Ollama with format:"json" on HTTP 400 and degrades gracefully on non-JSON replies', async () => {
+        const origFetch = globalThis.fetch;
+        const formats = [];
+        try {
+            globalThis.fetch = async (_url, init) => {
+                const body = JSON.parse(init.body);
+                formats.push(body.format);
+                if (formats.length === 1) {
+                    return { ok: false, status: 400, text: async () => '{"error":"invalid format schema"}' };
+                }
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        message: { content: '{"summary":"Grouped","actions":[{"type":"group_tabs","tabIds":[2,3],"title":"Media","color":"red"}]}' },
+                    }),
+                };
+            };
+            const plan = await generateActionPlan(
+                'organize distracting tabs smartly',
+                MOCK_TABS,
+                { provider: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b' }
+            );
+            assert.equal(formats.length, 2);
+            assert.equal(typeof formats[0], 'object');
+            assert.equal(formats[1], 'json');
+            assert.equal(plan.actions.length, 1);
+
+            globalThis.fetch = async () => ({
+                ok: true,
+                status: 200,
+                json: async () => ({ message: { content: 'Sorry, I cannot help with that.' } }),
+            });
+            const fallback = await generateActionPlan(
+                'organize distracting tabs smartly',
+                MOCK_TABS,
+                { provider: 'ollama', endpoint: 'http://127.0.0.1:11434', model: 'qwen2.5:3b' }
+            );
+            assert.equal(fallback.actions.length, 0);
+            assert.ok(fallback.summary.includes('valid tab plan'));
+        } finally {
+            globalThis.fetch = origFetch;
+        }
+    });
+
+    it('extracts clean API error messages for Claude and Gemini failures', async () => {
+        const origFetch = globalThis.fetch;
+        try {
+            globalThis.fetch = async () => ({
+                ok: false,
+                status: 401,
+                text: async () => JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }),
+            });
+            await assert.rejects(
+                () => generateActionPlan('organize all my tabs by topic', MOCK_TABS, { provider: 'claude', model: 'claude-haiku-4-5-20251001' }, { claude: 'bad' }),
+                /Claude API: invalid x-api-key/
+            );
+        } finally {
+            globalThis.fetch = origFetch;
+        }
     });
 });
