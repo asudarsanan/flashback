@@ -16,7 +16,7 @@ const api = getApi();
 function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     const HOST_ID = 'flashback-overlay-host';
     const existing = document.getElementById(HOST_ID);
-    const isLightScheme = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const osPrefersLight = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
 
     if (existing) {
         if (typeof existing.__flashbackCleanup === 'function') {
@@ -25,6 +25,56 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             existing.remove();
         }
         return { action: 'closed' };
+    }
+
+    // Detect host page background luminance so Liquid Glass adapts to the actual page behind it
+    function parseRgbLuminance(colorStr) {
+        const m = String(colorStr || '').match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i);
+        if (!m) return null;
+        const alpha = m[4] !== undefined ? parseFloat(m[4]) : 1;
+        if (!(alpha > 0.05)) return null;
+        const r = parseFloat(m[1]) / 255;
+        const g = parseFloat(m[2]) / 255;
+        const b = parseFloat(m[3]) / 255;
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    function detectBackdropTone() {
+        const candidates = [];
+        try {
+            const centerEl = document.elementFromPoint(Math.round(window.innerWidth / 2), Math.round(window.innerHeight * 0.35));
+            let el = centerEl;
+            while (el && el !== document.documentElement) {
+                candidates.push(el);
+                el = el.parentElement;
+            }
+        } catch { /* ignore */ }
+        if (document.body) candidates.push(document.body);
+        candidates.push(document.documentElement);
+
+        for (const el of candidates) {
+            try {
+                const lum = parseRgbLuminance(getComputedStyle(el).backgroundColor);
+                if (lum !== null) return lum >= 0.5 ? 'light' : 'dark';
+            } catch { /* ignore */ }
+        }
+        return osPrefersLight ? 'light' : 'dark';
+    }
+
+    // Match the exact used color-scheme between host <html>, <iframe>, and popup.html <html>
+    // so Chromium never paints an opaque white backing rectangle behind the overlay iframe.
+    const rootColorScheme = (getComputedStyle(document.documentElement).colorScheme || '').toLowerCase();
+    const glassTone = detectBackdropTone();
+    const isLightScheme = glassTone === 'light';
+    let iframeColorScheme = 'light';
+    if (/\bdark\b/.test(rootColorScheme) && !/\blight\b/.test(rootColorScheme)) {
+        iframeColorScheme = 'dark';
+    } else if (/\blight\b/.test(rootColorScheme) && !/\bdark\b/.test(rootColorScheme)) {
+        iframeColorScheme = 'light';
+    } else if (/\bdark\b/.test(rootColorScheme) && /\blight\b/.test(rootColorScheme)) {
+        iframeColorScheme = osPrefersLight ? 'light' : 'dark';
+    } else {
+        iframeColorScheme = 'light';
     }
 
     const previousFocus = document.activeElement;
@@ -110,7 +160,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             height: 100%;
             border: 0;
             background: transparent;
-            color-scheme: normal;
+            color-scheme: ${iframeColorScheme};
             display: block;
         }
         @keyframes fb-fade {
@@ -129,7 +179,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
     stage.className = 'stage';
 
     const iframe = document.createElement('iframe');
-    iframe.src = `${iframeUrl}?mode=overlay&nonce=${encodeURIComponent(nonce)}`;
+    iframe.src = `${iframeUrl}?mode=overlay&nonce=${encodeURIComponent(nonce)}&cs=${encodeURIComponent(iframeColorScheme)}&tone=${encodeURIComponent(glassTone)}`;
     iframe.setAttribute('allow', 'clipboard-write');
     iframe.setAttribute('title', 'Flashback Search');
 

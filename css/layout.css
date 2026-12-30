@@ -22,9 +22,10 @@ body.mode-popup {
     background: var(--popup-bg);
 }
 
+html.mode-overlay,
 body.mode-overlay {
     width: 100%;
-    background: transparent;
+    background: transparent !important;
 }
 
 body.mode-standalone {
