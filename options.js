@@ -143,7 +143,7 @@ async function renderWorkspaces() {
         row.className = 'list-item';
 
         const left = document.createElement('div');
-        left.textContent = `${ws.name} (${ws.tabs.length} tabs)`;
+        left.textContent = `${ws.name} (${ws.tabs.length} tab${ws.tabs.length === 1 ? '' : 's'})`;
 
         const actions = document.createElement('div');
         actions.className = 'btn-row';
