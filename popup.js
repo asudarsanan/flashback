@@ -14,6 +14,7 @@ import {
     searchAudibleTabs,
     searchTabGroups,
     invalidateHistoryCache,
+    warmSearchCaches,
 } from './js/search.js';
 import { listWorkspaces, saveWorkspace, restoreWorkspace, deleteWorkspace, findWorkspace } from './js/workspaces.js';
 import { searchRecallPages } from './js/recall.js';
@@ -954,6 +955,10 @@ async function init() {
             notifyOverlay('ready', { height: measurePaletteHeight() });
         });
     }
+    // Warm full history & bookmark caches quietly after the palette is already visible
+    setTimeout(() => {
+        warmSearchCaches(settings);
+    }, 60);
 }
 
 document.addEventListener('DOMContentLoaded', init);

@@ -103,7 +103,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
             padding-top: 13vh;
             box-sizing: border-box;
             opacity: 0;
-            transition: opacity 0.12s ease-out;
+            transition: opacity 0.09s ease-out;
         }
         .veil.is-ready {
             opacity: 1;
@@ -137,7 +137,7 @@ function injectOrToggleOverlay(iframeUrl, nonce, useGlassBackdrop, isGlass) {
         .stage.is-ready {
             opacity: 1;
             transform: scale(1) translateY(0);
-            transition: opacity 0.12s ease-out, transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+            transition: opacity 0.09s ease-out, transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         .stage.is-settled {
             transition: height 0.1s ease-out;

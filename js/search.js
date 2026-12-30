@@ -149,11 +149,16 @@ export function scoreMatch(rawQuery, title, url) {
 
 let historyCache = null;
 let historyCacheTimestamp = 0;
-const HISTORY_CACHE_TTL_MS = 15000;
+let bookmarksCache = null;
+let bookmarksCacheTimestamp = 0;
+const HISTORY_CACHE_TTL_MS = 30000;
+const BOOKMARKS_CACHE_TTL_MS = 30000;
 
 export function invalidateHistoryCache() {
     historyCache = null;
     historyCacheTimestamp = 0;
+    bookmarksCache = null;
+    bookmarksCacheTimestamp = 0;
 }
 
 async function getWarmHistory(historyDays = 365) {
@@ -166,12 +171,37 @@ async function getWarmHistory(historyDays = 365) {
     const startTime = now - historyDays * 24 * 60 * 60 * 1000;
     const items = await callApi(api.history.search.bind(api.history), {
         text: '',
-        maxResults: 5000,
+        maxResults: 1500,
         startTime,
     });
     historyCache = Array.isArray(items) ? items : [];
     historyCacheTimestamp = now;
     return historyCache;
+}
+
+async function getWarmBookmarks() {
+    const api = getApi();
+    if (!api?.bookmarks?.getTree) return [];
+    const now = Date.now();
+    if (bookmarksCache && now - bookmarksCacheTimestamp < BOOKMARKS_CACHE_TTL_MS) {
+        return bookmarksCache;
+    }
+    const tree = await callApi(api.bookmarks.getTree.bind(api.bookmarks));
+    bookmarksCache = flattenBookmarks(tree);
+    bookmarksCacheTimestamp = now;
+    return bookmarksCache;
+}
+
+/**
+ * Warms history and bookmark caches asynchronously AFTER initial overlay paint
+ * so opening the palette stays instant even on large browser profiles.
+ */
+export function warmSearchCaches(settings = {}) {
+    const sources = settings.sources || { history: true, bookmarks: true };
+    const tasks = [];
+    if (sources.history) tasks.push(getWarmHistory(settings.historyDays || 365).catch(() => []));
+    if (sources.bookmarks) tasks.push(getWarmBookmarks().catch(() => []));
+    return Promise.all(tasks);
 }
 
 // --- SOURCE SEARCHERS ---
@@ -187,11 +217,23 @@ export async function searchHistory(textQuery, filterDomain = null, options = {}
     } = options;
 
     const q = (textQuery || '').trim().toLowerCase();
-    const warm = await getWarmHistory(historyDays);
+
+    // Fast path for empty initial open: fetch only a small recent slice instead of 1500+ rows
+    let combined;
+    if (!q && !filterDomain && !historyCache) {
+        const items = await callApi(api.history.search.bind(api.history), {
+            text: '',
+            maxResults: Math.max(maxResults * 2, 60),
+            startTime: 0,
+        });
+        combined = Array.isArray(items) ? items : [];
+    } else {
+        const warm = await getWarmHistory(historyDays);
+        combined = warm;
+    }
 
     // Supplement with full-history API search (startTime: 0) when the user types a real query
     // so pages older than the warm window are still discoverable.
-    let combined = warm;
     if (q.length >= 2) {
         try {
             const older = await callApi(api.history.search.bind(api.history), {
@@ -200,9 +242,9 @@ export async function searchHistory(textQuery, filterDomain = null, options = {}
                 startTime: 0,
             });
             if (Array.isArray(older) && older.length > 0) {
-                const seen = new Set(warm.map((i) => i.url));
+                const seen = new Set(combined.map((i) => i.url));
                 const extras = older.filter((i) => i.url && !seen.has(i.url));
-                if (extras.length > 0) combined = [...warm, ...extras];
+                if (extras.length > 0) combined = [...combined, ...extras];
             }
         } catch {
             // Keep warm results if targeted query fails
@@ -352,12 +394,29 @@ export function flattenBookmarks(nodes, out = []) {
 
 export async function searchBookmarks(query = '', options = {}) {
     const api = getApi();
-    if (!api?.bookmarks?.getTree) return [];
+    if (!api?.bookmarks?.getTree && !api?.bookmarks?.getRecent) return [];
     const { maxResults = 20, excludedDomains = [] } = options;
 
-    const tree = await callApi(api.bookmarks.getTree.bind(api.bookmarks));
-    const all = flattenBookmarks(tree).filter((b) => !isExcludedUrl(b.url, excludedDomains));
     const q = (query || '').trim().toLowerCase();
+
+    // Fast path for empty initial open: ask Chrome for only the latest bookmarks
+    if (!q && !bookmarksCache && typeof api.bookmarks.getRecent === 'function') {
+        const recent = await callApi(api.bookmarks.getRecent.bind(api.bookmarks), Math.max(maxResults * 2, 40));
+        return (recent || [])
+            .filter((b) => b?.url && !isExcludedUrl(b.url, excludedDomains))
+            .slice(0, maxResults)
+            .map((b) => ({
+                id: b.id,
+                title: b.title || b.url,
+                url: b.url,
+                dateAdded: b.dateAdded,
+                source: 'bookmark',
+                isBookmark: true,
+                score: 1,
+            }));
+    }
+
+    const all = (await getWarmBookmarks()).filter((b) => !isExcludedUrl(b.url, excludedDomains));
 
     if (!q) {
         return [...all]
@@ -484,7 +543,7 @@ export async function searchUnified(textQuery, filterDomain = null, settings = {
         sources.history ? searchHistory(q, filterDomain, { maxResults: 40, historyDays, excludedDomains }) : Promise.resolve([]),
         sources.closed && q ? searchRecentlyClosed(q, { maxResults: 10, excludedDomains }) : Promise.resolve([]),
         sources.recall && settings.recallEnabled && q.length >= 2 ? searchRecallPages(q, 10) : Promise.resolve([]),
-        getFrecencyBoostMap(q),
+        q ? getFrecencyBoostMap(q) : Promise.resolve(new Map()),
     ];
 
     const [tabs, bookmarks, history, closed, recall, frecencyMap] = await Promise.all(tasks);
