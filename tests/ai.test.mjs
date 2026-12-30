@@ -7,7 +7,18 @@ import {
     validateActionPlan,
     describeAction,
 } from '../js/ai-planner.js';
-import { isLocalEndpoint } from '../js/ai-providers.js';
+import {
+    isLocalEndpoint,
+    getRequiredOriginsForProvider,
+    buildClaudeRequest,
+    buildGeminiRequest,
+} from '../js/ai-providers.js';
+import {
+    loadAiKeys,
+    saveAiKeys,
+    exportAllSettings,
+    resetMemoryStorageForTests,
+} from '../js/storage.js';
 
 const MOCK_TABS = [
     { id: 1, title: 'GitHub — flashback', url: 'https://github.com/asudarsanan/flashback?token=secret123', pinned: true, active: true, audible: false, groupId: -1 },
@@ -101,5 +112,43 @@ describe('deterministic fast-path planner', () => {
         assert.equal(desc.title, 'Group 2 tabs as "Dev" (blue)');
         assert.ok(desc.subtitle.includes('github.com'));
         assert.equal(desc.danger, false);
+    });
+});
+
+describe('Claude, Gemini, and Antigravity providers', () => {
+    it('maps minimal optional host permissions per provider', () => {
+        assert.deepEqual(getRequiredOriginsForProvider('off'), []);
+        assert.deepEqual(getRequiredOriginsForProvider('builtin'), []);
+        assert.deepEqual(getRequiredOriginsForProvider('claude'), ['https://api.anthropic.com/*']);
+        assert.deepEqual(getRequiredOriginsForProvider('gemini'), ['https://generativelanguage.googleapis.com/*']);
+        assert.deepEqual(getRequiredOriginsForProvider('antigravity'), ['http://localhost/*', 'http://127.0.0.1/*']);
+    });
+
+    it('builds valid Claude and Gemini requests without leaking full URL query tokens', () => {
+        const claude = buildClaudeRequest('organize tabs', MOCK_TABS, { model: 'claude-haiku-4-5-20251001' }, 'sk-ant-test');
+        assert.equal(claude.url, 'https://api.anthropic.com/v1/messages');
+        assert.equal(claude.init.headers['x-api-key'], 'sk-ant-test');
+        assert.equal(claude.init.headers['anthropic-dangerous-direct-browser-access'], 'true');
+        assert.ok(!claude.init.body.includes('secret123'));
+
+        const gemini = buildGeminiRequest('organize tabs', MOCK_TABS, { model: 'gemini-2.5-flash' }, 'AIza-test');
+        assert.equal(gemini.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+        assert.equal(gemini.init.headers['x-goog-api-key'], 'AIza-test');
+        assert.ok(!gemini.init.body.includes('secret123'));
+
+        assert.throws(() => buildClaudeRequest('x', MOCK_TABS, {}, ''), /API key/);
+        assert.throws(() => buildGeminiRequest('x', MOCK_TABS, {}, ''), /API key/);
+    });
+
+    it('keeps API keys strictly in local storage and excludes them from JSON backups', async () => {
+        resetMemoryStorageForTests();
+        await saveAiKeys({ claude: 'sk-ant-secret', gemini: 'AIza-secret' });
+        const loaded = await loadAiKeys();
+        assert.equal(loaded.claude, 'sk-ant-secret');
+        assert.equal(loaded.gemini, 'AIza-secret');
+
+        const backup = await exportAllSettings();
+        assert.ok(!JSON.stringify(backup).includes('sk-ant-secret'));
+        assert.ok(!JSON.stringify(backup).includes('AIza-secret'));
     });
 });

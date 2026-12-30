@@ -45,8 +45,8 @@
     <h2>Opt-In Local Page Recall</h2>
     <p>Local Page Recall is <strong>disabled by default</strong>. If you explicitly turn it on in Settings, Flashback requests optional host access solely to extract visible page text into your browser's local <code>IndexedDB</code> database so you can search past pages by content. You can disable it (which revokes the optional permission) and clear the index at any time in Settings.</p>
 
-    <h2>Opt-In Local AI Actions</h2>
-    <p>Natural-language tab actions via <code>/ai</code> default to instant offline rules with no LLM enabled. If you explicitly choose Chrome Built-in AI (Gemini Nano) or a local server (<code>localhost</code> / <code>127.0.0.1</code> for Ollama / LM Studio) in Settings, Flashback sends only minimal tab metadata (ID, title, domain, pinned/audible/group flags — never full query strings) to your local model and asks for confirmation before running any action.</p>
+    <h2>Opt-In AI Actions</h2>
+    <p>Natural-language tab actions via <code>/ai</code> default to instant offline rules with no LLM enabled. If you explicitly select a backend in Settings — Chrome Built-in AI (Gemini Nano), a local server (<code>localhost</code> / <code>127.0.0.1</code> for Ollama, LM Studio, or the optional Antigravity Python SDK bridge), or your own Claude / Gemini API key — Flashback sends only minimal tab metadata (ID, title, domain, pinned/audible/group flags — never full query strings) directly to that provider and always previews actions before applying. BYO API keys are stored strictly in <code>storage.local</code>, never synced, and excluded from JSON backups.</p>
 
     <h2>Floating Overlay Permission Model</h2>
     <p>Flashback does <strong>not</strong> request broad permanent host permissions (<code>&lt;all_urls&gt;</code>). The floating overlay is injected strictly on demand via <code>activeTab</code> and <code>scripting</code> when you invoke Flashback, and renders inside an isolated extension-origin iframe so websites cannot read your history, tabs, bookmarks, or keystrokes.</p>

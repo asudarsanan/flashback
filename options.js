@@ -2,6 +2,8 @@ import { getApi, getShortcutsPageUrl } from './js/browser.js';
 import {
     loadSettings,
     saveSettings,
+    loadAiKeys,
+    saveAiKeys,
     DEFAULT_BANGS,
     exportAllSettings,
     importAllSettings,
@@ -23,8 +25,9 @@ import {
     clearRecallIndex,
 } from './js/recall.js';
 import {
-    requestLocalAiHostPermission,
-    removeLocalAiHostPermission,
+    PROVIDER_DEFAULTS,
+    requestProviderHostPermission,
+    removeProviderHostPermission,
     testAiConnection,
 } from './js/ai-providers.js';
 
@@ -47,6 +50,11 @@ const recallStats = document.getElementById('recall-stats');
 const clearRecallBtn = document.getElementById('clear-recall-btn');
 const optAiProvider = document.getElementById('opt-ai-provider');
 const aiServerFields = document.getElementById('ai-server-fields');
+const aiModelRow = document.getElementById('ai-model-row');
+const aiKeyRow = document.getElementById('ai-key-row');
+const aiKeyLabel = document.getElementById('ai-key-label');
+const optAiKey = document.getElementById('opt-ai-key');
+const aiAntigravityNote = document.getElementById('ai-antigravity-note');
 const optAiEndpoint = document.getElementById('opt-ai-endpoint');
 const optAiModel = document.getElementById('opt-ai-model');
 const testAiBtn = document.getElementById('test-ai-btn');
@@ -63,6 +71,7 @@ const importFile = document.getElementById('import-file');
 const clearFrecencyBtn = document.getElementById('clear-frecency-btn');
 
 let settings = null;
+let aiKeys = { claude: '', gemini: '' };
 
 function toast(msg) {
     banner.textContent = msg;
@@ -182,6 +191,27 @@ async function refreshRecallStats() {
     recallStats.textContent = `${count} page${count === 1 ? '' : 's'} indexed locally${granted ? '' : ' (host permission off)'}`;
 }
 
+function updateAiFieldsUI(provider) {
+    const isLocalServer = ['ollama', 'openai-compatible', 'antigravity'].includes(provider);
+    const showModel = ['ollama', 'openai-compatible', 'claude', 'gemini'].includes(provider);
+    const showKey = provider === 'claude' || provider === 'gemini';
+
+    aiServerFields.style.display = isLocalServer ? 'block' : 'none';
+    aiModelRow.style.display = showModel ? 'block' : 'none';
+    aiKeyRow.style.display = showKey ? 'block' : 'none';
+    aiAntigravityNote.style.display = provider === 'antigravity' ? 'block' : 'none';
+
+    if (provider === 'claude') {
+        aiKeyLabel.textContent = 'Anthropic API key';
+        optAiKey.placeholder = 'sk-ant-...';
+        optAiKey.value = aiKeys.claude || '';
+    } else if (provider === 'gemini') {
+        aiKeyLabel.textContent = 'Google Gemini API key';
+        optAiKey.placeholder = 'AIza...';
+        optAiKey.value = aiKeys.gemini || '';
+    }
+}
+
 function hydrateForm() {
     applyTheme(document.documentElement, settings.theme, settings.customTheme);
     renderThemes();
@@ -200,13 +230,13 @@ function hydrateForm() {
     optAiProvider.value = settings.ai.provider;
     optAiEndpoint.value = settings.ai.endpoint;
     optAiModel.value = settings.ai.model;
-    aiServerFields.style.display = ['ollama', 'openai-compatible'].includes(settings.ai.provider) ? 'block' : 'none';
+    updateAiFieldsUI(settings.ai.provider);
     excludedTextarea.value = settings.excludedDomains.join('\n');
     renderBangs();
 }
 
 async function init() {
-    settings = await loadSettings();
+    [settings, aiKeys] = await Promise.all([loadSettings(), loadAiKeys()]);
     hydrateForm();
     await Promise.all([refreshRecallStats(), renderWorkspaces()]);
 
@@ -293,25 +323,39 @@ async function init() {
 
     optAiProvider.addEventListener('change', async () => {
         const provider = optAiProvider.value;
-        const needsLocalhost = provider === 'ollama' || provider === 'openai-compatible';
-        if (needsLocalhost) {
-            const granted = await requestLocalAiHostPermission();
+        const prevProvider = settings.ai.provider;
+        if (provider !== 'off' && provider !== 'builtin') {
+            const granted = await requestProviderHostPermission(provider);
             if (!granted) {
-                optAiProvider.value = settings.ai.provider;
-                toast('Localhost permission declined');
+                optAiProvider.value = prevProvider;
+                toast('Host permission declined');
                 return;
             }
-        } else {
-            await removeLocalAiHostPermission();
         }
-        const defaultEndpoint = provider === 'openai-compatible' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:11434';
-        if (needsLocalhost && !optAiEndpoint.value.trim()) {
-            optAiEndpoint.value = defaultEndpoint;
+        if (prevProvider !== provider && prevProvider !== 'off' && prevProvider !== 'builtin') {
+            const prevLocal = ['ollama', 'openai-compatible', 'antigravity'].includes(prevProvider);
+            const nextLocal = ['ollama', 'openai-compatible', 'antigravity'].includes(provider);
+            if (!(prevLocal && nextLocal)) {
+                await removeProviderHostPermission(prevProvider);
+            }
         }
-        settings = await saveSettings({ ai: { provider, endpoint: optAiEndpoint.value.trim() || defaultEndpoint } });
-        aiServerFields.style.display = needsLocalhost ? 'block' : 'none';
+        const defaults = PROVIDER_DEFAULTS[provider] || {};
+        const nextEndpoint = defaults.endpoint || settings.ai.endpoint;
+        const nextModel = defaults.model || settings.ai.model;
+        optAiEndpoint.value = nextEndpoint;
+        optAiModel.value = nextModel;
+        settings = await saveSettings({ ai: { provider, endpoint: nextEndpoint, model: nextModel } });
+        updateAiFieldsUI(provider);
         aiStatus.textContent = '';
         toast(`AI backend: ${provider}`);
+    });
+
+    optAiKey.addEventListener('change', async () => {
+        const provider = settings.ai.provider;
+        if (provider === 'claude' || provider === 'gemini') {
+            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
+            toast('API key saved locally (never synced)');
+        }
     });
 
     optAiEndpoint.addEventListener('change', async () => {
@@ -326,7 +370,7 @@ async function init() {
 
     testAiBtn.addEventListener('click', async () => {
         aiStatus.textContent = 'Checking…';
-        const res = await testAiConnection(settings.ai);
+        const res = await testAiConnection(settings.ai, aiKeys);
         aiStatus.textContent = res.message;
         toast(res.ok ? res.message : `AI check failed: ${res.message}`);
     });

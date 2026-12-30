@@ -110,18 +110,21 @@
         </section>
 
         <section class="card">
-            <h2>Local AI Actions <span class="privacy-pill">Opt-in · On-Device</span></h2>
-            <p class="card-desc">Use <code>/ai &lt;instruction&gt;</code> to plan tab actions (group, close, mute, pin, save workspace) with preview-before-apply and automatic undo snapshots. Simple commands always run instantly without AI.</p>
+            <h2>AI Tab Actions <span class="privacy-pill">Opt-in · Preview First</span></h2>
+            <p class="card-desc">Use <code>/ai &lt;instruction&gt;</code> to plan tab actions (group, close, mute, pin, save workspace) with preview-before-apply and automatic undo snapshots. API keys are stored strictly in local device storage (never synced or exported).</p>
             <div class="row">
                 <div>
                     <div class="row-label">AI backend</div>
-                    <div class="row-sub">Chrome Built-in AI runs natively on-device; Ollama/LM Studio require optional localhost permission.</div>
+                    <div class="row-sub">Simple commands always run instantly offline. Optional host permission is requested only for the backend you pick.</div>
                 </div>
                 <select id="opt-ai-provider">
                     <option value="off">Off (rules only)</option>
                     <option value="builtin">Chrome Built-in AI (Gemini Nano)</option>
                     <option value="ollama">Ollama (localhost:11434)</option>
                     <option value="openai-compatible">OpenAI-compatible (LM Studio / llama.cpp)</option>
+                    <option value="antigravity">Antigravity (Local SDK Bridge)</option>
+                    <option value="claude">Claude (Anthropic API · BYO key)</option>
+                    <option value="gemini">Gemini (Google AI API · BYO key)</option>
                 </select>
             </div>
             <div id="ai-server-fields" style="display: none;">
@@ -132,12 +135,28 @@
                     </div>
                     <input type="text" id="opt-ai-endpoint" style="width: 240px;" placeholder="http://127.0.0.1:11434">
                 </div>
+            </div>
+            <div id="ai-model-row" style="display: none;">
                 <div class="row">
                     <div>
                         <div class="row-label">Model name</div>
-                        <div class="row-sub">e.g. <code>qwen2.5:3b</code> or <code>llama3.2:3b</code></div>
+                        <div class="row-sub" id="ai-model-hint">e.g. <code>qwen2.5:3b</code>, <code>claude-haiku-4-5-20251001</code>, or <code>gemini-2.5-flash</code></div>
                     </div>
                     <input type="text" id="opt-ai-model" style="width: 240px;" placeholder="qwen2.5:3b">
+                </div>
+            </div>
+            <div id="ai-key-row" style="display: none;">
+                <div class="row">
+                    <div>
+                        <div class="row-label" id="ai-key-label">API key</div>
+                        <div class="row-sub">Stored only in <code>storage.local</code> — never synced, never included in backups.</div>
+                    </div>
+                    <input type="password" id="opt-ai-key" style="width: 240px;" autocomplete="off" placeholder="sk-...">
+                </div>
+            </div>
+            <div id="ai-antigravity-note" style="display: none;">
+                <div class="row">
+                    <div class="row-sub">Run the included read-only SDK bridge locally: <code>pip install google-antigravity && python3 scripts/antigravity-bridge.py</code></div>
                 </div>
             </div>
             <div class="btn-row">

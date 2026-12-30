@@ -1,6 +1,6 @@
 import { getApi, callApi, getShortcutsPageUrl } from './js/browser.js';
 import { debounce, parseDomainFilter, normalizeUrl, isSafeNavigableUrl } from './js/utils.js';
-import { loadSettings } from './js/storage.js';
+import { loadSettings, loadAiKeys } from './js/storage.js';
 import { applyTheme, setTheme, getAvailableThemes, THEME_LABELS } from './js/theme.js';
 import { recordSelection } from './js/frecency.js';
 import { matchBang, listBangResults } from './js/bangs.js';
@@ -18,7 +18,7 @@ import {
 import { listWorkspaces, saveWorkspace, restoreWorkspace, deleteWorkspace, findWorkspace } from './js/workspaces.js';
 import { searchRecallPages } from './js/recall.js';
 import { planDeterministic, describeAction, executeActionPlan } from './js/ai-planner.js';
-import { generateActionPlan } from './js/ai-providers.js';
+import { generateActionPlan, PROVIDER_LABELS } from './js/ai-providers.js';
 import { handleCalculator, getHelpCommands, autocompleteCommand } from './js/commands.js';
 import { getActionsForItem } from './js/actions.js';
 import { renderResults, updateSelectionDOM, showToast } from './js/ui.js';
@@ -344,22 +344,27 @@ async function performSearch(query) {
         }
 
         // Wait for explicit Enter before invoking the LLM (never call model on every keystroke)
+        const providerLabel = provider === 'builtin' || provider === 'antigravity'
+            ? (PROVIDER_LABELS[provider] || provider)
+            : (settings.ai.model || PROVIDER_LABELS[provider] || provider);
         showResults([
             {
-                title: `Ask ${provider === 'builtin' ? 'Chrome Built-in AI' : settings.ai.model} to plan: "${instruction}"`,
+                title: `Ask ${providerLabel} to plan: "${instruction}"`,
                 url: 'Press Enter to generate a preview (nothing runs until you confirm)',
                 source: 'ai',
                 isCommand: true,
                 action: async () => {
-                    showResults([{ title: 'Thinking locally…', url: 'Preparing validated tab action preview', source: 'ai', isCommand: true }]);
+                    const isLocal = ['builtin', 'ollama', 'openai-compatible', 'antigravity'].includes(provider);
+                    showResults([{ title: isLocal ? 'Thinking locally…' : `Asking ${PROVIDER_LABELS[provider] || provider}…`, url: 'Preparing validated tab action preview', source: 'ai', isCommand: true }]);
                     try {
-                        const plan = await generateActionPlan(instruction, liveTabs || [], settings.ai);
+                        const apiKeys = await loadAiKeys();
+                        const plan = await generateActionPlan(instruction, liveTabs || [], settings.ai, apiKeys);
                         renderAiPlanPreview(plan, liveTabs || []);
                     } catch (err) {
                         showResults([
                             {
-                                title: 'Local AI error',
-                                url: err.message || 'Check your Local AI settings',
+                                title: 'AI action error',
+                                url: err.message || 'Check your AI settings',
                                 source: 'ai',
                                 isCommand: true,
                                 danger: true,
