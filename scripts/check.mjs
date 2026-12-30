@@ -59,6 +59,32 @@ if (allPermissions.includes('<all_urls>')) {
 if (manifest.content_scripts && manifest.content_scripts.length > 0) {
   errors.push('Unexpected static content_scripts; use on-demand activeTab + scripting');
 }
+if (Array.isArray(manifest.web_accessible_resources)) {
+  for (const war of manifest.web_accessible_resources) {
+    if (war.use_dynamic_url) {
+      errors.push('web_accessible_resources must not set use_dynamic_url (breaks static extension URLs)');
+    }
+    for (const res of war.resources || []) {
+      if (!fs.existsSync(path.join(ROOT, res))) {
+        errors.push(`Missing web_accessible_resource: ${res}`);
+      }
+    }
+  }
+}
+
+// Verify all local <script src> and <link href> references in HTML pages exist
+for (const htmlFile of ['popup.html', 'options.html', 'onboarding.html']) {
+  const htmlPath = path.join(ROOT, htmlFile);
+  if (!fs.existsSync(htmlPath)) continue;
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  for (const match of html.matchAll(/\b(?:src|href)=["']([^"'#?]+)["']/g)) {
+    const ref = match[1];
+    if (/^(?:https?:|data:|mailto:|javascript:)/i.test(ref)) continue;
+    if (!fs.existsSync(path.join(ROOT, ref))) {
+      errors.push(`${htmlFile}: missing referenced asset "${ref}"`);
+    }
+  }
+}
 
 // 3. CSP / syntax checks across runtime JS files
 for (const file of RUNTIME_FILES) {

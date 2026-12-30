@@ -136,9 +136,28 @@ export function mergeSettings(raw = {}) {
         model: typeof rawAi.model === 'string' && rawAi.model.trim() ? rawAi.model.trim() : DEFAULT_SETTINGS.ai.model,
     };
 
+    let customTheme = null;
+    if (raw.customTheme && typeof raw.customTheme === 'object' && raw.customTheme.variables && typeof raw.customTheme.variables === 'object') {
+        const cleanVars = {};
+        for (const [k, v] of Object.entries(raw.customTheme.variables)) {
+            if (!k.startsWith('--') || typeof v !== 'string') continue;
+            const trimmed = v.trim();
+            if (!trimmed || /[;{}<>]/.test(trimmed) || /url\s*\(|expression\s*\(|@import/i.test(trimmed)) continue;
+            cleanVars[k] = trimmed;
+        }
+        if (Object.keys(cleanVars).length > 0) {
+            customTheme = {
+                name: typeof raw.customTheme.name === 'string' && raw.customTheme.name.trim()
+                    ? raw.customTheme.name.trim().slice(0, 40)
+                    : 'Custom Theme',
+                variables: cleanVars,
+            };
+        }
+    }
+
     return {
         theme: typeof raw.theme === 'string' && raw.theme.trim() ? raw.theme.trim() : DEFAULT_SETTINGS.theme,
-        customTheme: raw.customTheme && typeof raw.customTheme === 'object' ? raw.customTheme : null,
+        customTheme,
         sources,
         excludedDomains,
         bangs,

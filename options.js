@@ -163,8 +163,12 @@ async function renderWorkspaces() {
         openBtn.className = 'btn';
         openBtn.textContent = 'Open Window';
         openBtn.addEventListener('click', async () => {
-            await restoreWorkspace(ws.id, { newWindow: true });
-            toast(`Opened "${ws.name}"`);
+            try {
+                await restoreWorkspace(ws.id, { newWindow: true });
+                toast(`Opened "${ws.name}"`);
+            } catch (err) {
+                toast(err?.message || 'Could not open workspace');
+            }
         });
 
         const delBtn = document.createElement('button');
@@ -350,7 +354,23 @@ async function init() {
         toast(`AI backend: ${provider}`);
     });
 
+    let keySaveTimer = null;
+    async function persistActiveAiKey() {
+        const provider = settings.ai.provider;
+        if (provider === 'claude' || provider === 'gemini') {
+            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
+        }
+    }
+
+    optAiKey.addEventListener('input', () => {
+        clearTimeout(keySaveTimer);
+        keySaveTimer = setTimeout(() => {
+            persistActiveAiKey().catch(() => {});
+        }, 250);
+    });
+
     optAiKey.addEventListener('change', async () => {
+        clearTimeout(keySaveTimer);
         const provider = settings.ai.provider;
         if (provider === 'claude' || provider === 'gemini') {
             aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
@@ -369,8 +389,20 @@ async function init() {
     });
 
     testAiBtn.addEventListener('click', async () => {
+        clearTimeout(keySaveTimer);
+        const provider = settings.ai.provider;
+        const liveEndpoint = optAiEndpoint.value.trim();
+        const liveModel = optAiModel.value.trim();
+        const liveSettings = {
+            ...settings.ai,
+            ...(liveEndpoint ? { endpoint: liveEndpoint } : {}),
+            ...(liveModel ? { model: liveModel } : {}),
+        };
+        if (provider === 'claude' || provider === 'gemini') {
+            aiKeys = await saveAiKeys({ [provider]: optAiKey.value });
+        }
         aiStatus.textContent = 'Checking…';
-        const res = await testAiConnection(settings.ai, aiKeys);
+        const res = await testAiConnection(liveSettings, aiKeys);
         aiStatus.textContent = res.message;
         toast(res.ok ? res.message : `AI check failed: ${res.message}`);
     });
@@ -390,6 +422,10 @@ async function init() {
         const prefix = document.getElementById('bang-prefix').value.trim().toLowerCase();
         const name = document.getElementById('bang-name').value.trim();
         const url = document.getElementById('bang-url').value.trim();
+        if (!prefix || /\s/.test(prefix) || prefix.startsWith('/') || prefix.startsWith('=')) {
+            toast('Prefix must be a single word (no spaces, /, or =)');
+            return;
+        }
         if (!/^https?:\/\//.test(url)) {
             toast('URL must start with http:// or https://');
             return;
@@ -415,7 +451,7 @@ async function init() {
         a.href = url;
         a.download = `flashback-backup-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         toast('Exported JSON backup');
     });
 

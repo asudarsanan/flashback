@@ -140,17 +140,17 @@ async function performSearch(query) {
         exitActionsMode({ restoreInput: false });
     }
 
-    if (rawQuery !== '/clear') {
+    if (rawQuery.toLowerCase() !== '/clear') {
         clearConfirmArmed = false;
     }
 
-    if (!rawQuery.startsWith('/theme')) {
+    if (!/^\/theme(?:\s|$)/i.test(rawQuery)) {
         revertThemePreview();
     }
 
     // 0. Help / command palette filter
     const aiEnabled = Boolean(settings?.ai?.provider && settings.ai.provider !== 'off');
-    if (rawQuery === '/' || rawQuery === '/help') {
+    if (rawQuery === '/' || rawQuery.toLowerCase() === '/help') {
         setModePill('Commands');
         showResults(getHelpCommands(rawQuery, { aiEnabled }));
         return;
@@ -164,10 +164,10 @@ async function performSearch(query) {
             {
                 ...calcItem,
                 action: async () => {
-                    if (calcItem.ok && calcItem.copyValue && navigator.clipboard?.writeText) {
-                        await navigator.clipboard.writeText(calcItem.copyValue);
-                        showToast(toastEl, `Copied ${calcItem.copyValue}`);
-                        setTimeout(closePalette, 350);
+                    if (calcItem.ok && calcItem.copyValue) {
+                        const copied = await safeCopyText(calcItem.copyValue);
+                        showToast(toastEl, copied ? `Copied ${calcItem.copyValue}` : 'Copy failed — select and press Ctrl+C');
+                        if (copied) setTimeout(closePalette, 350);
                     }
                 },
             },
@@ -176,7 +176,7 @@ async function performSearch(query) {
     }
 
     // 2. Clear History (two-step inline confirmation)
-    if (rawQuery === '/clear') {
+    if (rawQuery.toLowerCase() === '/clear') {
         setModePill('Danger');
         if (!clearConfirmArmed) {
             clearConfirmArmed = true;
@@ -204,28 +204,28 @@ async function performSearch(query) {
     }
 
     // 3. Explicit source filters
-    if (rawQuery.startsWith('/tabs')) {
+    if (/^\/tabs(?:\s|$)/i.test(rawQuery)) {
         setModePill('Tabs');
         const results = await searchTabs(rawQuery.slice(5).trim(), settings);
         if (myRequestId === requestId) showResults(results);
         return;
     }
 
-    if (rawQuery.startsWith('/closed')) {
+    if (/^\/closed(?:\s|$)/i.test(rawQuery)) {
         setModePill('Closed');
         const results = await searchRecentlyClosed(rawQuery.slice(7).trim(), settings);
         if (myRequestId === requestId) showResults(results);
         return;
     }
 
-    if (rawQuery.startsWith('/bookmarks')) {
+    if (/^\/bookmarks(?:\s|$)/i.test(rawQuery)) {
         setModePill('Bookmarks');
         const results = await searchBookmarks(rawQuery.slice(10).trim(), settings);
         if (myRequestId === requestId) showResults(results);
         return;
     }
 
-    if (rawQuery.startsWith('/history')) {
+    if (/^\/history(?:\s|$)/i.test(rawQuery)) {
         setModePill('History');
         const { filterDomain, textQuery } = parseDomainFilter(rawQuery.slice(8).trim());
         const results = await searchHistory(textQuery, filterDomain, settings);
@@ -234,7 +234,7 @@ async function performSearch(query) {
     }
 
     // 4. Tab Hygiene commands
-    if (rawQuery.startsWith('/dupes')) {
+    if (/^\/dupes(?:\s|$)/i.test(rawQuery)) {
         setModePill('Duplicates');
         const dupes = await findDuplicateTabs();
         if (myRequestId !== requestId) return;
@@ -278,7 +278,7 @@ async function performSearch(query) {
         return;
     }
 
-    if (rawQuery.startsWith('/audible')) {
+    if (/^\/audible(?:\s|$)/i.test(rawQuery)) {
         setModePill('Audio');
         const results = await searchAudibleTabs();
         if (myRequestId === requestId) {
@@ -291,7 +291,7 @@ async function performSearch(query) {
         return;
     }
 
-    if (rawQuery.startsWith('/groups')) {
+    if (/^\/groups(?:\s|$)/i.test(rawQuery)) {
         setModePill('Groups');
         const groups = await searchTabGroups(rawQuery.slice(7).trim());
         if (myRequestId !== requestId) return;
@@ -424,7 +424,7 @@ async function performSearch(query) {
     }
 
     // 5. Workspaces
-    if (rawQuery.startsWith('/save')) {
+    if (/^\/save(?:\s|$)/i.test(rawQuery)) {
         setModePill('Workspace');
         const name = rawQuery.slice(5).trim();
         if (!name) {
@@ -451,9 +451,10 @@ async function performSearch(query) {
         return;
     }
 
-    if (rawQuery.startsWith('/restore') || rawQuery.startsWith('/workspaces')) {
+    if (/^\/(?:restore|workspaces)(?:\s|$)/i.test(rawQuery)) {
         setModePill('Workspaces');
-        const q = rawQuery.startsWith('/restore') ? rawQuery.slice(8).trim() : rawQuery.slice(11).trim();
+        const isRestore = /^\/restore(?:\s|$)/i.test(rawQuery);
+        const q = isRestore ? rawQuery.slice(8).trim() : rawQuery.slice(11).trim();
         const list = q ? await findWorkspace(q) : await listWorkspaces();
         if (myRequestId !== requestId) return;
         if (list.length === 0) {
@@ -474,7 +475,7 @@ async function performSearch(query) {
                     setTimeout(closePalette, 250);
                 },
             });
-            if (rawQuery.startsWith('/workspaces')) {
+            if (!isRestore) {
                 items.push({
                     title: `Delete "${ws.name}"`,
                     url: 'Remove saved workspace',
@@ -494,14 +495,14 @@ async function performSearch(query) {
     }
 
     // 6. Bangs list
-    if (rawQuery.startsWith('/bangs')) {
+    if (/^\/bangs(?:\s|$)/i.test(rawQuery)) {
         setModePill('Bangs');
         showResults(listBangResults(rawQuery.slice(6).trim(), settings.bangs));
         return;
     }
 
     // 7. Opt-in Recall search
-    if (rawQuery.startsWith('/recall')) {
+    if (/^\/recall(?:\s|$)/i.test(rawQuery)) {
         setModePill('Recall');
         if (!settings.recallEnabled) {
             showResults([
@@ -526,7 +527,7 @@ async function performSearch(query) {
     }
 
     // 8. Theme switcher with live preview
-    if (rawQuery.startsWith('/theme')) {
+    if (/^\/theme(?:\s|$)/i.test(rawQuery)) {
         setModePill('Theme');
         const filter = rawQuery.slice(6).trim().toLowerCase();
         const available = getAvailableThemes(settings.customTheme);
@@ -553,7 +554,7 @@ async function performSearch(query) {
     }
 
     // 9. Settings & Shortcut commands
-    if (rawQuery.startsWith('/settings')) {
+    if (/^\/settings(?:\s|$)/i.test(rawQuery)) {
         setModePill('Settings');
         showResults([
             {
@@ -567,7 +568,7 @@ async function performSearch(query) {
         return;
     }
 
-    if (rawQuery.startsWith('/shortcut')) {
+    if (/^\/shortcut(?:\s|$)/i.test(rawQuery)) {
         setModePill('Shortcut');
         showResults([
             {
@@ -703,6 +704,28 @@ function exitActionsMode({ restoreInput = true } = {}) {
     }
 }
 
+async function safeCopyText(text) {
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch { /* fall back to execCommand below */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
 async function activateResult(item, modifiers = {}) {
     if (!item) return;
 
@@ -724,53 +747,61 @@ async function activateResult(item, modifiers = {}) {
         return;
     }
 
-    // Closed tab / window restore
-    if (item.isClosedTab && item.sessionId && api?.sessions?.restore) {
-        await callApi(api.sessions.restore.bind(api.sessions), item.sessionId);
-        closePalette();
-        return;
-    }
-
-    // Shift+Enter copies URL directly
-    if (modifiers.shift && isSafeNavigableUrl(item.url) && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(item.url);
-        showToast(toastEl, 'Copied URL');
-        setTimeout(closePalette, 300);
-        return;
-    }
-
-    // Record frecency for real web navigations
-    if (isSafeNavigableUrl(item.url) && lastQuery && !item.isBang) {
-        recordSelection(lastQuery, item.url).catch(() => {});
-    }
-
-    // Ctrl/Cmd+Enter always opens in a new tab
-    if (modifiers.ctrlOrMeta && isSafeNavigableUrl(item.url)) {
-        await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
-        closePalette();
-        return;
-    }
-
-    // Switch directly to open tab
-    if (item.isTab && item.id != null) {
-        if (api?.windows?.update) await callApi(api.windows.update.bind(api.windows), item.windowId, { focused: true });
-        if (api?.tabs?.update) await callApi(api.tabs.update.bind(api.tabs), item.id, { active: true });
-        closePalette();
-        return;
-    }
-
-    // Smart switch-to-tab using normalized URLs (handles trailing slashes / hashes / utm_*)
-    if (isSafeNavigableUrl(item.url) && api?.tabs?.query) {
-        const tabs = await callApi(api.tabs.query.bind(api.tabs), {});
-        const targetNorm = normalizeUrl(item.url);
-        const existingTab = (tabs || []).find((t) => normalizeUrl(t.url) === targetNorm);
-        if (existingTab) {
-            if (api?.windows?.update) await callApi(api.windows.update.bind(api.windows), existingTab.windowId, { focused: true });
-            await callApi(api.tabs.update.bind(api.tabs), existingTab.id, { active: true });
-        } else {
-            await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
+    try {
+        // Closed tab / window restore
+        if (item.isClosedTab && item.sessionId && api?.sessions?.restore) {
+            await callApi(api.sessions.restore.bind(api.sessions), item.sessionId);
+            closePalette();
+            return;
         }
-        closePalette();
+
+        // Shift+Enter / Shift+Click copies URL directly
+        if (modifiers.shift && isSafeNavigableUrl(item.url)) {
+            const copied = await safeCopyText(item.url);
+            showToast(toastEl, copied ? 'Copied URL' : 'Copy failed');
+            if (copied) setTimeout(closePalette, 300);
+            return;
+        }
+
+        // Record frecency for real web navigations
+        if (isSafeNavigableUrl(item.url) && lastQuery && !item.isBang) {
+            recordSelection(lastQuery, item.url).catch(() => {});
+        }
+
+        // Ctrl/Cmd+Enter / Ctrl/Cmd+Click always opens in a new tab
+        if (modifiers.ctrlOrMeta && isSafeNavigableUrl(item.url)) {
+            await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
+            closePalette();
+            return;
+        }
+
+        // Switch directly to open tab
+        if (item.isTab && item.id != null) {
+            if (api?.windows?.update && item.windowId != null) {
+                await callApi(api.windows.update.bind(api.windows), item.windowId, { focused: true });
+            }
+            if (api?.tabs?.update) await callApi(api.tabs.update.bind(api.tabs), item.id, { active: true });
+            closePalette();
+            return;
+        }
+
+        // Smart switch-to-tab using normalized URLs (handles trailing slashes / hashes / utm_*)
+        if (isSafeNavigableUrl(item.url) && api?.tabs?.query) {
+            const tabs = await callApi(api.tabs.query.bind(api.tabs), {});
+            const targetNorm = normalizeUrl(item.url);
+            const existingTab = (tabs || []).find((t) => normalizeUrl(t.url) === targetNorm);
+            if (existingTab) {
+                if (api?.windows?.update && existingTab.windowId != null) {
+                    await callApi(api.windows.update.bind(api.windows), existingTab.windowId, { focused: true });
+                }
+                await callApi(api.tabs.update.bind(api.tabs), existingTab.id, { active: true });
+            } else {
+                await callApi(api.tabs.create.bind(api.tabs), { url: item.url, active: true });
+            }
+            closePalette();
+        }
+    } catch (err) {
+        showToast(toastEl, err?.message || 'Action failed — tab may have closed');
     }
 }
 

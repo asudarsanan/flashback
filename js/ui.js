@@ -116,7 +116,10 @@ export function renderResults(results, resultsList, activateCallback, updateSele
 
         li.appendChild(meta);
 
-        li.addEventListener('click', () => activateCallback(item));
+        li.addEventListener('click', (e) => activateCallback(item, {
+            ctrlOrMeta: e.ctrlKey || e.metaKey,
+            shift: e.shiftKey,
+        }));
         li.addEventListener('mouseenter', () => updateSelectionCallback(index));
         resultsList.appendChild(li);
     });
